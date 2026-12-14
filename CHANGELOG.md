@@ -6,6 +6,21 @@ All notable changes to immich-photo-manager are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`update_album` sets the cover.** `cover_asset_id` chooses the photo that represents the album; it has to be one of the album's own assets, and Immich's refusal comes back as a readable error when it is not. `get_album` now returns `albumThumbnailAssetId`, so the current cover can be read before changing it (#33).
+- **Archive and unarchive.** `update_asset_metadata` and `update_assets_metadata` take `is_archived`: `true` moves the assets out of the timeline without deleting them, `false` brings them back. They stay in their albums (#33).
+
+### Changed
+
+- **`update_tag` renames tags on Immich 3.2 or newer.** Immich added the name to its tag update in 3.2.0, and the photos keep the tag. On an older server the tool changes nothing and explains the way around it, as before. A name another tag already has is refused with the id of that tag, where Immich alone answers with a bare 500. `get_capabilities` says which of the two this server does (#34).
+- **Tags on Immich 3.4 need a moment.** Immich 3.4.2 writes a new tag into the photo some seconds after `tag_assets`, and a rename or an `untag_assets` made inside that time is undone by the server. The descriptions of `update_tag` and `untag_assets` and the answer of `get_capabilities` say so, with the wait that avoids it.
+
+### Fixed
+
+- **`list_assets(is_archived=...)` filters again.** The filter was sent under a name Immich no longer reads, so `true` and `false` returned the same assets. It now selects the archive or the timeline on Immich 2.x and 3.x.
+- **Archived photos stay in their album on Immich 2.x.** Immich keeps an archived photo in its albums, but the 2.x search that reads an album's contents left it out, so `get_album`, the reports and the exports showed fewer photos than the album has. The plugin now asks for them too. Immich 3.x was not affected.
+
 ## [v2.0.14] - 2026-11-05
 
 ### Added

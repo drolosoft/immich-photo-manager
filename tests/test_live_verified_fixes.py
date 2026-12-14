@@ -6,8 +6,9 @@
 - resolve_duplicates: POST /duplicates/resolve expects
   {"groups": [{"duplicateId", "keepAssetIds", "trashAssetIds"}]} (Immich >= 2.6);
   the client sent a bare list with the wrong key names. Older servers get a fallback.
-- update_tag: TagUpdateDto only has `color` — renaming is not possible via the API,
-  so asking for a name change must fail loudly instead of pretending.
+- update_tag: TagUpdateDto only had `color` on those two versions, so asking for
+  a name change had to fail loudly instead of pretending. Immich 3.2 added `name`;
+  the rename and its version gate are pinned in test_tag_rename_cover_archive.py.
 - reassign_face: PUT /faces/{id} takes the person id in the path and the face id
   in the body; the client had them swapped, so reassignment never happened.
 - update_credentials: validated with /server/ping, which is unauthenticated, so any
@@ -94,14 +95,6 @@ class TagStub:
     async def update_tag(self, tag_id, **fields):
         self.calls.append(fields)
         return {"id": tag_id, "name": "old", **fields}
-
-
-@pytest.mark.asyncio
-async def test_update_tag_rejects_rename(fake_ctx):
-    stub = TagStub()
-    out = json.loads(await server.update_tag(fake_ctx(stub), tag_id="t1", name="new-name"))
-    assert "error" in out and "rename" in out["error"].lower()
-    assert stub.calls == []
 
 
 @pytest.mark.asyncio

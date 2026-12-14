@@ -10,7 +10,7 @@ import httpx
 from mcp.server.mcpserver import Context
 
 from ..app import mcp, _client
-from ._common import READ_ONLY
+from ._common import READ_ONLY, TAG_RENAME_SINCE, TAGS_SETTLE_SINCE
 
 @mcp.tool(title="Ping", annotations=READ_ONLY)
 async def ping(ctx: Context) -> str:
@@ -65,6 +65,7 @@ async def get_capabilities(ctx: Context) -> str:
         )
 
     major = version.get("major", 0)
+    minor = version.get("minor") or 0
     version_string = "%s.%s.%s" % (
         version.get("major"), version.get("minor"), version.get("patch"))
 
@@ -72,9 +73,19 @@ async def get_capabilities(ctx: Context) -> str:
     # model cannot discover from the feature flags alone.
     quirks = [
         "The edits API (rotate_assets, revert_asset_edits) applies to images only.",
-        "Tags can change color but never be renamed.",
         "Videos expose a single thumbnail; use get_video_frames for more moments.",
     ]
+    if (major, minor) >= TAG_RENAME_SINCE:
+        quirks.append("update_tag can rename a tag as well as change its color.")
+    else:
+        quirks.append(
+            "Tags can change color but not be renamed on this server; renaming "
+            "needs Immich 3.2 or newer.")
+    if (major, minor) >= TAGS_SETTLE_SINCE:
+        quirks.append(
+            "A tag needs some seconds to settle after tag_assets: renaming it or "
+            "removing it from those assets right away is undone by the server. "
+            "Wait about half a minute first.")
     if major >= 3:
         quirks.append(
             "Fetching an album does not include its assets; the plugin already "
@@ -86,6 +97,9 @@ async def get_capabilities(ctx: Context) -> str:
         quirks.append(
             "Searching by asset ids is ignored by this server; the plugin "
             "falls back to fetching each asset individually.")
+        quirks.append(
+            "list_assets and search_metadata leave archived assets out on this "
+            "server; list_assets(is_archived=true) lists them.")
 
     capabilities = {
         "server_version": version_string,

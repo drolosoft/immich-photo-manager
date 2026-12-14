@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from .base import to_immich_datetime
+from .base import archive_visibility, to_immich_datetime
 
 
 class AssetsApi:
@@ -42,6 +42,7 @@ class AssetsApi:
         description: str | None = None,
         is_favorite: bool | None = None,
         rating: int | None = None,
+        is_archived: bool | None = None,
     ) -> None:
         """One PUT /assets for many ids; only the given fields travel."""
         body: dict[str, Any] = {"ids": asset_ids}
@@ -57,6 +58,8 @@ class AssetsApi:
             body["isFavorite"] = is_favorite
         if rating is not None:
             body["rating"] = rating
+        if is_archived is not None:
+            body["visibility"] = archive_visibility(is_archived)
         await self._request("PUT", "/assets", json=body)
 
     async def list_assets(
@@ -73,7 +76,7 @@ class AssetsApi:
         if is_favorite is not None:
             body["isFavorite"] = is_favorite
         if is_archived is not None:
-            body["isArchived"] = is_archived
+            body["visibility"] = archive_visibility(is_archived)
         if is_trashed:
             # MetadataSearchDto has no `isTrashed`; trashed assets are selected by
             # including deleted rows and requiring a deletion timestamp.
@@ -81,9 +84,6 @@ class AssetsApi:
             body["trashedAfter"] = "1970-01-01T00:00:00.000Z"
         if asset_type:
             body["type"] = asset_type
-        # Ensure at least one filter (Immich /search/metadata requires it)
-        if len(body) == 2:  # only page and size
-            body["isArchived"] = False
         return await self._request("POST", "/search/metadata", json=body)
 
     async def run_asset_job(self, asset_ids: list[str], name: str) -> None:

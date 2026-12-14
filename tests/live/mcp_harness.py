@@ -85,6 +85,7 @@ class LiveHarness:
         rec("ping", self.okj(data, failed), data)
         data, _, failed, _ = await self.call("get_server_version")
         rec("get_server_version", self.okj(data, failed), data)
+        self.version = ((data or {}).get("major") or 0, (data or {}).get("minor") or 0)
         data, _, failed, _ = await self.call("get_statistics")
         self.stats = data or {}
         rec(
@@ -227,6 +228,67 @@ class LiveHarness:
             "remove_assets_from_album",
             (not failed) and sorted(album["asset_ids"]) == sorted([PHOTO1, PHOTO3]),
             f"{len(album['asset_ids'])} assets",
+        )
+        cover_before = album.get("albumThumbnailAssetId")
+        data, _, failed, _ = await self.call("update_album", album_id=self.new_album, cover_asset_id=PHOTO3)
+        album, _, _, _ = await self.call("get_album", album_id=self.new_album)
+        rec(
+            "update_album(cover)",
+            (not failed) and cover_before != PHOTO3 and album.get("albumThumbnailAssetId") == PHOTO3,
+            f"cover was photo1={cover_before == PHOTO1}, now photo3={album.get('albumThumbnailAssetId') == PHOTO3}",
+        )
+        # PHOTO4 is not in this album; Immich refuses it and the cover stays.
+        data, _, failed, _ = await self.call("update_album", album_id=self.new_album, cover_asset_id=PHOTO4)
+        album, _, _, _ = await self.call("get_album", album_id=self.new_album)
+        rec(
+            "update_album(cover outside album -> clear error)",
+            failed and "400" in str(data) and album.get("albumThumbnailAssetId") == PHOTO3,
+            str(data)[:140],
+        )
+
+    async def check_archive(self):
+        """Archive: out of the timeline, still in the album, and back again."""
+        listed, _, _, _ = await self.call("list_assets", page=1, size=100)
+        total_before = listed.get("total") if isinstance(listed, dict) else None
+
+        data, _, failed, _ = await self.call("update_asset_metadata", asset_id=PHOTO4, is_archived=True)
+        asset, _, _, _ = await self.call("get_asset_info", asset_id=PHOTO4)
+        rec(
+            "update_asset_metadata(archive)",
+            (not failed) and asset.get("visibility") == "archive",
+            f"visibility={asset.get('visibility')}",
+        )
+        data, _, failed, _ = await self.call("list_assets", is_archived=True)
+        archived_ids = [item.get("id") for item in (data or {}).get("assets", [])]
+        rec(
+            "list_assets(archived)",
+            self.okj(data, failed) and archived_ids == [PHOTO4],
+            f"total={data.get('total')} is photo4={archived_ids == [PHOTO4]}",
+        )
+        data, _, failed, _ = await self.call("list_assets", is_archived=False, page=1, size=100)
+        timeline_ids = [item.get("id") for item in (data or {}).get("assets", [])]
+        rec(
+            "list_assets(not archived)",
+            self.okj(data, failed) and PHOTO4 not in timeline_ids and data.get("total") == total_before - 1,
+            f"total={data.get('total')} (library had {total_before}) photo4 listed={PHOTO4 in timeline_ids}",
+        )
+        # Immich keeps an archived asset in its albums; 2.x hides it from the
+        # album search, so the plugin has to look for it.
+        album, _, failed, _ = await self.call("get_album", album_id=ALB)
+        rec(
+            "get_album(keeps archived asset)",
+            (not failed) and sorted(album.get("asset_ids", [])) == sorted(IDS),
+            f"{len(album.get('asset_ids', []))} asset_ids, assetCount={album.get('assetCount')}",
+        )
+        data, _, failed, _ = await self.call("update_assets_metadata", asset_ids=[PHOTO4], is_archived=False)
+        asset, _, _, _ = await self.call("get_asset_info", asset_id=PHOTO4)
+        still_archived, _, _, _ = await self.call("list_assets", is_archived=True)
+        rec(
+            "update_assets_metadata(unarchive)",
+            self.okj(data, failed)
+            and asset.get("visibility") == "timeline"
+            and still_archived.get("total") == 0,
+            f"visibility={asset.get('visibility')} archived left={still_archived.get('total')}",
         )
 
     async def check_thumbnails_json(self):
@@ -462,6 +524,14 @@ class LiveHarness:
         for tag in tag_list if isinstance(tag_list, list) else tag_list.get("tags", []):
             if tag.get("name") == "harness-tag":
                 await self.call("delete_tag", tag_id=tag["id"])
+        self.kept_tag = None
+        if self.version >= (3, 2):
+            for tag in tag_list if isinstance(tag_list, list) else tag_list.get("tags", []):
+                if tag.get("name") in ("harness-keep", "harness-kept", "harness-taken"):
+                    await self.call("delete_tag", tag_id=tag["id"])
+            kept, _, _, _ = await self.call("create_tag", name="harness-keep")
+            self.kept_tag = (kept or {}).get("id")
+            await self.call("tag_assets", tag_id=self.kept_tag, asset_ids=[PHOTO2])
         data, _, failed, _ = await self.call("create_tag", name="harness-tag", color="#ff0000")
         TID = (data or {}).get("id")
         rec("create_tag", self.okj(data, failed) and TID, f"id={TID} {str(data)[:100] if not TID else ''}")
@@ -487,8 +557,18 @@ class LiveHarness:
         )
         data, _, failed, _ = await self.call("get_tag", tag_id=TID)
         rec("get_tag", self.okj(data, failed) and data.get("name") == "harness-tag", f"color={data.get('color')}")
-        data, _, failed, _ = await self.call("update_tag", tag_id=TID, name="harness-tag-2")
-        rec("update_tag(name -> clear error)", failed and "rename" in str(data).lower(), str(data)[:120])
+        # Immich renames tags from 3.2. Before that the plugin must say so and
+        # leave the tag alone.
+        if self.version < (3, 2):
+            data, _, failed, _ = await self.call("update_tag", tag_id=TID, name="harness-tag-2")
+            unchanged, _, _, _ = await self.call("get_tag", tag_id=TID)
+            rec(
+                "update_tag(name -> clear error)",
+                failed and "3.2" in str(data) and unchanged.get("name") == "harness-tag",
+                str(data)[:120],
+            )
+        else:
+            await self.check_tag_rename_round_trip(TID)
         data, _, failed, _ = await self.call("update_tag", tag_id=TID, color="#00ff00")
         album, _, _, _ = await self.call("get_tag", tag_id=TID)
         rec(
@@ -500,6 +580,11 @@ class LiveHarness:
         asset, _, _, _ = await self.call("get_asset_info", asset_id=PHOTO1)
         tag_names = [tag.get("name") for tag in asset.get("tags", [])]
         rec("tag_assets", (not failed) and "harness-tag" in tag_names, f"asset tags={tag_names}")
+        # Immich 3.4.2 puts a tag back when it is removed within seconds of
+        # tag_assets (it is still writing the tag into the photo). Twenty
+        # seconds were enough in every probe.
+        if self.version >= (3, 4):
+            await asyncio.sleep(20)
         data, _, failed, _ = await self.call("untag_assets", tag_id=TID, asset_ids=[PHOTO1])
         # Immich applies untagging asynchronously: the DELETE answers 200 before
         # the asset stops listing the tag. Give it up to ten seconds to converge.
@@ -519,6 +604,68 @@ class LiveHarness:
             and data.get("success") is True and data.get("deleted") == TID,
             f"payload={data} after delete: error={failed_again}",
         )
+
+    async def check_tag_rename_round_trip(self, tag_id):
+        """Rename a tag no photo carries yet, there and back (Immich 3.2 or newer)."""
+        data, _, failed, _ = await self.call("update_tag", tag_id=tag_id, name="harness-tag-2")
+        renamed, _, _, _ = await self.call("get_tag", tag_id=tag_id)
+        rec(
+            "update_tag(rename)",
+            (not failed)
+            and renamed.get("name") == "harness-tag-2"
+            and str(renamed.get("color", "")).lower() == "#ff0000",
+            f"name={renamed.get('name')} color={renamed.get('color')}",
+        )
+        # A second tag holds the name the first one asks for. Immich alone
+        # answers that with a bare 500; the plugin has to name the tag in the way.
+        other, _, _, _ = await self.call("create_tag", name="harness-taken")
+        other_id = (other or {}).get("id")
+        data, _, failed, _ = await self.call("update_tag", tag_id=tag_id, name="harness-taken")
+        unchanged, _, _, _ = await self.call("get_tag", tag_id=tag_id)
+        rec(
+            "update_tag(name taken -> clear error)",
+            failed
+            and "already" in str(data)
+            and str(other_id) in str(data)
+            and unchanged.get("name") == "harness-tag-2",
+            str(data)[:140],
+        )
+        await self.call("delete_tag", tag_id=other_id)
+        # Back to the first name: the checks that follow look the tag up by it.
+        data, _, failed, _ = await self.call("update_tag", tag_id=tag_id, name="harness-tag")
+        renamed, _, _, _ = await self.call("get_tag", tag_id=tag_id)
+        rec(
+            "update_tag(rename back)",
+            (not failed) and renamed.get("name") == "harness-tag",
+            f"name={renamed.get('name')}",
+        )
+
+    async def check_tag_rename_keeps_assets(self):
+        """A photo tagged minutes ago keeps its tag through a rename.
+
+        Runs last on purpose. Immich 3.4.2 undoes a rename made within seconds
+        of tag_assets (it is still writing the tag into the photo and reads
+        the old name back), so the photo was tagged at the start of the run.
+        """
+        if self.kept_tag is None:
+            return
+
+        data, _, failed, _ = await self.call("update_tag", tag_id=self.kept_tag, name="harness-kept")
+        # The undo shows up within three seconds when it happens; five is enough.
+        await asyncio.sleep(5)
+        asset, _, _, _ = await self.call("get_asset_info", asset_id=PHOTO2)
+        tag_names = [tag.get("name") for tag in asset.get("tags", [])]
+        every_tag, _, _, _ = await self.call("list_tags")
+        listed = [tag.get("name") for tag in (every_tag if isinstance(every_tag, list) else every_tag.get("tags", []))]
+        rec(
+            "update_tag(rename keeps assets)",
+            (not failed)
+            and "harness-kept" in tag_names
+            and "harness-keep" not in tag_names
+            and "harness-keep" not in listed,
+            f"photo tags={tag_names} old name listed={'harness-keep' in listed}",
+        )
+        await self.call("delete_tag", tag_id=self.kept_tag)
 
     async def check_upload_trash_lifecycle(self):
         """Upload / trash lifecycle."""
@@ -1235,6 +1382,7 @@ async def main():
             await harness.check_assets_read()
             await harness.check_metadata_write_verify()
             await harness.check_albums()
+            await harness.check_archive()
             await harness.check_thumbnails_json()
             await harness.check_image_blocks()
             await harness.check_video_frames()
@@ -1251,6 +1399,7 @@ async def main():
             await harness.check_partners()
             await harness.check_activities_download()
             await harness.check_notes()
+            await harness.check_tag_rename_keeps_assets()
             await harness.check_credentials()
 
     covered = {reader["tool"].split("(")[0].strip() for reader in results}

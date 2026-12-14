@@ -39,6 +39,8 @@ Intelligent photo library cleanup for Immich. Identifies and helps remove screen
 3. Get explicit approval before any deletion
 4. Use `delete_assets(asset_ids, force=False)` to send photos to trash (recoverable). Use `restore_assets` or `restore_trash` to undo. Only use `force=True` for permanent deletion when the user explicitly requests it.
 
+Deleting is not the only way to clear the timeline. `update_assets_metadata(asset_ids, is_archived=true)` moves screenshots, receipts and scanned documents to Immich's archive: they leave the timeline, stay in their albums and nothing is deleted. Offer it for photos the user wants to keep but not see. `is_archived=false` brings them back, and `list_assets(is_archived=true)` shows what is archived.
+
 ## Cleanup Categories
 
 ### 1. Screenshot Detection
@@ -119,6 +121,7 @@ After the quick scan, clean up category by category:
    - Confirm borderline candidates with `get_asset_info`: no GPS + no lens info + dimensions matching known screen sizes
    - Present list grouped by confidence level
    - User approves → `delete_assets(asset_ids, force=False)` (moves to trash, recoverable)
+   - User wants to keep them out of sight → `update_assets_metadata(asset_ids, is_archived=true)` (archive, nothing deleted)
 
 2. **Duplicates second** (requires more care)
    - Find exact hash duplicates first (safest)

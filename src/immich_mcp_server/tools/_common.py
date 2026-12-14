@@ -32,6 +32,32 @@ def _api_error(exc: httpx.HTTPStatusError) -> str:
     })
 
 
+# TagUpdateDto carries `name` from Immich 3.2.0; before that it only had `color`.
+TAG_RENAME_SINCE = (3, 2)
+
+# Seen on Immich 3.4.2 and not on 3.1.0: the server writes a new tag into the
+# photo some seconds after tag_assets and reads it back, which undoes a rename
+# or an untag made in between. Nothing in between was tested, so the warning
+# starts at the version that showed it.
+TAGS_SETTLE_SINCE = (3, 4)
+
+
+async def _server_version(client) -> tuple[int, int, int]:
+    """The Immich version as (major, minor, patch), for tools whose answer
+    depends on it.
+
+    A tuple compares in version order, so a tool that needs Immich 3.2 writes
+    `await _server_version(client) >= (3, 2)`. A field the server leaves out
+    counts as 0, which sends the caller down the path of the older server.
+    """
+    version = await client.get_server_version()
+    return (
+        version.get("major") or 0,
+        version.get("minor") or 0,
+        version.get("patch") or 0,
+    )
+
+
 async def _album_assets(client, album_id: str) -> list[dict]:
     """Album assets across Immich versions, always via POST /search/metadata
     (albumIds, withPeople). Immich >= 3.0 no longer inlines `assets` in the album,

@@ -60,6 +60,19 @@ def to_immich_datetime(value: str | None) -> str | None:
     return value
 
 
+def archive_visibility(is_archived: bool) -> str:
+    """The `visibility` value Immich uses for an archived or a timeline asset.
+
+    Immich replaced the old `isArchived` flag with `visibility`, which also has
+    "hidden" and "locked". The plugin only moves assets between the archive and
+    the timeline, so its tools keep a plain boolean and this is the one place
+    that turns it into Immich's word.
+    """
+    if is_archived:
+        return "archive"
+    return "timeline"
+
+
 class ImmichClientBase:
     """Credentials, config override and the authenticated `_request` helper.
 

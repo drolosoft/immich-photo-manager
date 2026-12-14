@@ -33,8 +33,11 @@ async def test_get_album_assets_paginates_search_metadata(client):
 
     def handler(request):
         body = json.loads(request.content)
-        calls.append(body)
         assert body["albumIds"] == ["alb1"]
+        # The second pass asks for the album's archived assets; this album has none.
+        if "visibility" in body:
+            return Response(200, json={"albums": {}, "assets": {"items": [], "nextPage": None, "total": 0}})
+        calls.append(body)
         if body["page"] == 1:
             return Response(200, json={"albums": {}, "assets": {"items": [_asset(1), _asset(2)], "nextPage": "2", "total": 3}})
         return Response(200, json={"albums": {}, "assets": {"items": [_asset(3)], "nextPage": None, "total": 3}})

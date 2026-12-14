@@ -10,6 +10,7 @@ import httpx
 from mcp.server.mcpserver import Context
 
 from ..app import mcp, _client
+from ..client.base import archive_visibility
 from ._common import ADDS_ONLY, CHANGES_OR_REMOVES, READ_ONLY, _album_assets, _api_error
 
 # Immich accepts -1 (rejected) and 1 to 5 (stars). Immich 3.x refuses 0 outright
@@ -54,9 +55,11 @@ async def update_asset_metadata(
     description: str = "",
     is_favorite: bool | None = None,
     rating: int | None = None,
+    is_archived: bool | None = None,
 ) -> str:
     """Update metadata fields on a specific asset. Use this to fix dates, correct GPS,
-    add descriptions, or change favorite/rating status. Only provided fields are modified.
+    add descriptions, change favorite/rating status, or archive the asset (hide it
+    from the timeline without deleting it). Only provided fields are modified.
     Side effect: permanently changes asset metadata in Immich.
 
     Args:
@@ -68,6 +71,8 @@ async def update_asset_metadata(
         is_favorite: Set favorite status (true/false).
         rating: -1 to reject the photo, or 1 to 5 stars. A rating cannot be
             cleared from here, and 0 is not a rating Immich 3.x accepts.
+        is_archived: true moves the asset to the archive, out of the timeline;
+            false brings it back. It stays in its albums either way.
 
     Returns: JSON with the updated asset object.
     """
@@ -87,6 +92,8 @@ async def update_asset_metadata(
         fields["isFavorite"] = is_favorite
     if rating is not None:
         fields["rating"] = rating
+    if is_archived is not None:
+        fields["visibility"] = archive_visibility(is_archived)
     if not fields:
         return json.dumps({"error": "No fields to update. Provide at least one field."})
 
@@ -110,12 +117,13 @@ async def update_assets_metadata(
     description: str = "",
     is_favorite: bool | None = None,
     rating: int | None = None,
+    is_archived: bool | None = None,
 ) -> str:
     """Update the same metadata fields on many assets in ONE call — the whole
     roll of a scanned album gets its real date, a trip's photos get their GPS,
-    a selection becomes favorites. Same fields as update_asset_metadata; only
-    the provided ones change. Side effect: permanently changes the metadata of
-    every listed asset.
+    a selection becomes favorites, a batch of screenshots and receipts goes to
+    the archive. Same fields as update_asset_metadata; only the provided ones
+    change. Side effect: permanently changes the metadata of every listed asset.
 
     Args:
         asset_ids: The assets to update.
@@ -126,6 +134,8 @@ async def update_assets_metadata(
         is_favorite: Set favorite status on all of them.
         rating: -1 to reject them, or 1 to 5 stars. A rating cannot be cleared
             from here, and 0 is not a rating Immich 3.x accepts.
+        is_archived: true moves them to the archive, out of the timeline; false
+            brings them back. They stay in their albums either way.
 
     Returns: JSON with success and the number of assets updated.
     """
@@ -142,6 +152,7 @@ async def update_assets_metadata(
         description,
         is_favorite is not None,
         rating is not None,
+        is_archived is not None,
     ))
     if not has_change:
         return json.dumps({"error": "No fields to update. Provide at least one field."})
@@ -157,6 +168,7 @@ async def update_assets_metadata(
             description=description or None,
             is_favorite=is_favorite,
             rating=rating,
+            is_archived=is_archived,
         )
     except httpx.HTTPStatusError as exc:
         return _api_error(exc)

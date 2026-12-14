@@ -7,6 +7,17 @@ from typing import Any
 
 import httpx
 
+from .base import archive_visibility
+
+
+def _file_created_at(asset: dict) -> str:
+    """The asset's capture time as Immich sends it, for sorting.
+
+    Immich writes every timestamp in the same ISO 8601 UTC form, so the strings
+    sort in time order as they are. An asset without one sorts as the oldest.
+    """
+    return asset.get("fileCreatedAt") or ""
+
 
 class AlbumsApi:
     """Albums and their contents on Immich 2.x and 3.x."""
@@ -29,6 +40,36 @@ class AlbumsApi:
         GET /albums/{id}, so this is the only version-independent way to read
         album contents. Pages through results; stops at `limit` if given.
         `with_exif` adds EXIF data (camera, GPS, etc.) to each returned asset.
+
+        An archived asset stays in its album, but the search disagrees about
+        it: Immich 3.x returns it and 2.x leaves it out unless `visibility`
+        asks for the archive. A second pass over the archive adds whatever the
+        first one missed, so an album reads the same on both.
+        """
+        assets = await self._search_album_pages(album_id, limit, with_exif, archived_only=False)
+        if limit is not None and len(assets) >= limit:
+            return assets[:limit]
+
+        seen_ids = {asset["id"] for asset in assets}
+        archived = await self._search_album_pages(album_id, limit, with_exif, archived_only=True)
+        missing = [asset for asset in archived if asset["id"] not in seen_ids]
+        if not missing:
+            return assets
+
+        # The search answers newest first; the merged list keeps that order.
+        merged = assets + missing
+        merged.sort(key=_file_created_at, reverse=True)
+        if limit is not None:
+            return merged[:limit]
+        return merged
+
+    async def _search_album_pages(
+        self, album_id: str, limit: int | None, with_exif: bool, archived_only: bool
+    ) -> list[dict]:
+        """Every page /search/metadata has for one album, up to `limit` assets.
+
+        `archived_only` narrows the search to the album's archived assets;
+        without it the server decides whether the archive is included.
         """
         page_size = 1000 if limit is None else max(1, min(limit, 1000))
         assets: list[dict] = []
@@ -37,6 +78,8 @@ class AlbumsApi:
             body: dict[str, Any] = {"albumIds": [album_id], "page": page, "size": page_size, "withPeople": True}
             if with_exif:
                 body["withExif"] = True
+            if archived_only:
+                body["visibility"] = archive_visibility(True)
             result = await self._request(
                 "POST",
                 "/search/metadata",
@@ -90,14 +133,20 @@ class AlbumsApi:
         return await self._request("POST", "/albums", json=body)
 
     async def update_album(
-        self, album_id: str, name: str | None = None, description: str | None = None
+        self,
+        album_id: str,
+        name: str | None = None,
+        description: str | None = None,
+        cover_asset_id: str | None = None,
     ) -> dict:
-        """Update album name or description."""
+        """Update album name, description or cover; only the given fields travel."""
         body: dict[str, Any] = {}
         if name:
             body["albumName"] = name
         if description is not None:
             body["description"] = description
+        if cover_asset_id:
+            body["albumThumbnailAssetId"] = cover_asset_id
         return await self._request("PATCH", f"/albums/{album_id}", json=body)
 
     async def delete_album(self, album_id: str) -> None:

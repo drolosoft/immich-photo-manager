@@ -6,10 +6,11 @@ module is imported; `server.py` imports all tool modules and re-exports the func
 
 import json
 
+import httpx
 from mcp.server.mcpserver import Context
 
 from ..app import mcp, _client
-from ._common import ADDS_ONLY, CHANGES_OR_REMOVES, READ_ONLY, _album_assets
+from ._common import ADDS_ONLY, CHANGES_OR_REMOVES, READ_ONLY, _album_assets, _api_error
 
 @mcp.tool(title="List albums", annotations=READ_ONLY)
 async def list_albums(
@@ -91,9 +92,10 @@ async def get_album(ctx: Context, album_id: str) -> str:
     Args:
         album_id: The album's UUID (from list_albums or create_album).
 
-    Returns: JSON with album metadata, a flat list of all asset_ids, and an assets array
-    (id, filename, type, date, recognized people) so "who appears in this album / who
-    repeats" can be answered without further calls.
+    Returns: JSON with album metadata (albumThumbnailAssetId is the asset shown as the
+    cover), a flat list of all asset_ids, and an assets array (id, filename, type, date,
+    recognized people) so "who appears in this album / who repeats" can be answered
+    without further calls.
     """
     client = _client(ctx)
     result = await client.get_album(album_id)
@@ -104,6 +106,7 @@ async def get_album(ctx: Context, album_id: str) -> str:
             "albumName": result.get("albumName", ""),
             "description": result.get("description", ""),
             "assetCount": result.get("assetCount", 0),
+            "albumThumbnailAssetId": result.get("albumThumbnailAssetId"),
             "shared": result.get("shared", False),
             "hasSharedLink": result.get("hasSharedLink", False),
             "createdAt": result.get("createdAt", ""),
@@ -156,23 +159,42 @@ async def create_album(
 
 @mcp.tool(title="Update album", annotations=CHANGES_OR_REMOVES)
 async def update_album(
-    ctx: Context, album_id: str, name: str = "", description: str = ""
+    ctx: Context,
+    album_id: str,
+    name: str = "",
+    description: str = "",
+    cover_asset_id: str = "",
 ) -> str:
-    """Update an album's name or description. Use this to rename or re-describe an
-    existing album. Side effect: modifies album metadata in Immich.
+    """Update an album's name, description or cover. Use this to rename or
+    re-describe an existing album, or to choose the photo that represents it.
+    Side effect: modifies album metadata in Immich.
 
     Args:
         album_id: The album's UUID.
         name: New album name. Leave empty to keep current name.
         description: New description. Leave empty to keep current description.
+        cover_asset_id: UUID of the asset to show as the album's cover. It must
+            be one of the album's own assets. Leave empty to keep current cover.
 
     Returns: JSON with the updated album object.
     """
-    result = await _client(ctx).update_album(
-        album_id=album_id,
-        name=name or None,
-        description=description if description else None,
-    )
+    if not (name or description or cover_asset_id):
+        return json.dumps({
+            "error": "No fields to update. Provide name, description or cover_asset_id."
+        })
+
+    # Immich answers 400 when the cover is not an asset of this album; its own
+    # message says so, which is what the caller needs to pick another one.
+    try:
+        result = await _client(ctx).update_album(
+            album_id=album_id,
+            name=name or None,
+            description=description if description else None,
+            cover_asset_id=cover_asset_id or None,
+        )
+    except httpx.HTTPStatusError as exc:
+        return _api_error(exc)
+
     return json.dumps(result, default=str)
 
 

@@ -5,7 +5,7 @@ Mixin of `ImmichClient` (see `immich_client.py`).
 
 from typing import Any
 
-from .base import to_immich_datetime
+from .base import archive_visibility, to_immich_datetime
 
 
 class SearchApi:
@@ -49,7 +49,7 @@ class SearchApi:
         if is_favorite is not None:
             body["isFavorite"] = is_favorite
         if is_archived is not None:
-            body["isArchived"] = is_archived
+            body["visibility"] = archive_visibility(is_archived)
         if asset_type:
             body["type"] = asset_type
         if ocr:
