@@ -6,6 +6,8 @@ All notable changes to immich-photo-manager are documented here.
 
 ## [Unreleased]
 
+## [v2.0.15] - 2026-12-14
+
 ### Added
 
 - **`update_album` sets the cover.** `cover_asset_id` chooses the photo that represents the album; it has to be one of the album's own assets, and Immich's refusal comes back as a readable error when it is not. `get_album` now returns `albumThumbnailAssetId`, so the current cover can be read before changing it (#33).
@@ -419,6 +421,7 @@ First stable release: 21 MCP tools, 11 skills, 5 slash commands, interactive HTM
 
 ---
 
+[v2.0.15]: https://github.com/drolosoft/immich-photo-manager/releases/tag/v2.0.15
 [v2.0.14]: https://github.com/drolosoft/immich-photo-manager/releases/tag/v2.0.14
 [v2.0.13]: https://github.com/drolosoft/immich-photo-manager/releases/tag/v2.0.13
 [v2.0.12]: https://github.com/drolosoft/immich-photo-manager/releases/tag/v2.0.12
