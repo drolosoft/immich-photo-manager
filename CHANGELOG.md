@@ -6,6 +6,8 @@ All notable changes to immich-photo-manager are documented here.
 
 ## [Unreleased]
 
+## [v2.0.16] - 2026-12-15
+
 ### Fixed
 
 - **`update_tag` renames from Immich 3.3, not from 3.2.** 2.0.15 allowed the rename on Immich 3.2. That version takes the new name but leaves the old one written in the photos, and the next time Immich reads their metadata the old tag is back on them and the renamed one is gone (measured on 3.2.4). The rename holds on 3.3.6 and 3.4.2. On 3.2 the tool now changes nothing and explains the workaround, as on older servers (#34).
@@ -434,6 +436,7 @@ First stable release: 21 MCP tools, 11 skills, 5 slash commands, interactive HTM
 
 ---
 
+[v2.0.16]: https://github.com/drolosoft/immich-photo-manager/releases/tag/v2.0.16
 [v2.0.15]: https://github.com/drolosoft/immich-photo-manager/releases/tag/v2.0.15
 [v2.0.14]: https://github.com/drolosoft/immich-photo-manager/releases/tag/v2.0.14
 [v2.0.13]: https://github.com/drolosoft/immich-photo-manager/releases/tag/v2.0.13
