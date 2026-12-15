@@ -255,8 +255,8 @@ Turn an album or a selection into a PDF, built on the machine running the server
 | `list_tags` | List all tags with IDs, names, colors | No |
 | `get_tag` | Get tag details | No |
 | `create_tag` | Create a new tag with name and optional color | Yes |
-| `update_tag` | Rename a tag (Immich 3.2 or newer) or change its color; the assets keep the tag | Yes |
-| `delete_tag` | Delete a tag (removed from all assets) | Yes |
+| `update_tag` | Rename a tag (Immich 3.3 or newer) or change its color; the assets keep the tag | Yes |
+| `delete_tag` | Delete a tag (removed from all assets). Before Immich 3.3, take it off its assets with `untag_assets` first or it can come back | Yes |
 | `tag_assets` | Add a tag to multiple assets | Yes |
 | `untag_assets` | Remove a tag from multiple assets | Yes |
 
@@ -394,7 +394,7 @@ Updates metadata fields on a single asset. Only provided fields are modified, an
 | `description` | string | Asset description text |
 | `is_favorite` | boolean | Mark as favorite |
 | `rating` | integer (1-5) | Star rating |
-| `is_archived` | boolean | `true` moves the asset to the archive, out of the timeline. `false` brings it back |
+| `is_archived` | boolean | `true` moves the asset to the archive, out of the timeline. `false` brings it back. Send `false` only for archived assets: it also puts a hidden one, such as the video half of a live photo, into the timeline |
 
 An archived asset is not deleted and stays in its albums. `list_assets(is_archived=true)` lists the archive. `update_assets_metadata` takes the same parameter for many assets in one call.
 
@@ -586,7 +586,7 @@ Less effective: Very specific queries, proper nouns, text-heavy images
 
 Call this once at the start of a session, before offering anything that depends on a server feature. It answers "can this Immich do OCR, smart search, faces, map?" and "which Immich major is this?", so a search that would come back empty is never offered and a missing feature is not mistaken for an empty library. No parameters.
 
-Returns `{server_version, immich_major, features, quirks}`. `features` is Immich's own flag object (`ocr`, `smartSearch`, `facialRecognition`, `map`, `trash`, and whatever else that version reports). `quirks` is a list of plain sentences the flags do not cover: the edits API applies to images only, videos expose a single thumbnail, and whether this server can rename a tag (Immich 3.2 or newer) or only change its color. From Immich 3.4 it adds that a tag needs some seconds to settle after `tag_assets` before it is renamed or removed from those assets. On Immich 3.x it adds that fetching an album does not include its assets (the plugin already works around it) and that `list_people` hides people below a face-count threshold. On 2.x it adds that searching by asset ids is ignored, so the plugin fetches each asset one by one, and that `list_assets` and `search_metadata` leave archived assets out unless `list_assets(is_archived=true)` asks for them.
+Returns `{server_version, immich_major, features, quirks}`. `features` is Immich's own flag object (`ocr`, `smartSearch`, `facialRecognition`, `map`, `trash`, and whatever else that version reports). `quirks` is a list of plain sentences the flags do not cover: the edits API applies to images only, videos expose a single thumbnail, whether this server can rename a tag (Immich 3.3 or newer) or only change its color, and that a tag needs a few seconds to settle after `tag_assets` before it is renamed or removed from those assets. On Immich 3.x it adds that fetching an album does not include its assets (the plugin already works around it) and that `list_people` hides people below a face-count threshold. On 2.x it adds that searching by asset ids is ignored, so the plugin fetches each asset one by one, that `list_assets` and `search_metadata` leave archived assets out unless `list_assets(is_archived=true)` asks for them, and that a photo archived and then trashed only shows in the trash listing with `is_archived=true` as well.
 
 A scoped API key can be allowed to read the version and still be refused the feature flags. When that happens the call does not fail: `features` comes back empty and a `features_note` explains that whether OCR, smart search or facial recognition are on is unknown, while the version and the quirks are still accurate.
 

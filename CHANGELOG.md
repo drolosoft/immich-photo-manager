@@ -6,6 +6,19 @@ All notable changes to immich-photo-manager are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`update_tag` renames from Immich 3.3, not from 3.2.** 2.0.15 allowed the rename on Immich 3.2. That version takes the new name but leaves the old one written in the photos, and the next time Immich reads their metadata the old tag is back on them and the renamed one is gone (measured on 3.2.4). The rename holds on 3.3.6 and 3.4.2. On 3.2 the tool now changes nothing and explains the workaround, as on older servers (#34).
+- **The rename workaround no longer brings the old tag back.** It was: create the new tag, tag the assets, delete the old tag. Before Immich 3.3 a tag deleted while photos still carry it returns at the next metadata read. The tool now says to take the old tag off the photos before deleting it, with a pause of ten seconds before each of those two steps. `delete_tag` and `get_capabilities` say it too.
+- **A fresh tag needs a few seconds on every Immich version.** 2.0.15 gave this warning for Immich 3.4 only. Removing a tag right after `tag_assets` is undone on part of the photos on 2.7.5 and 3.1.0 as well, and two seconds of wait were enough on an idle server. `get_capabilities` now says it on every version, and the tool descriptions ask for a few seconds, not for half a minute.
+- **`update_tag` refuses an empty name and a name with `/`.** An empty name came back as a success with the tag unchanged. A name with `/` could be answered as "another tag is already named" when a nested tag had that path. A failure while reading the server version or the tag list now comes back as the usual JSON error.
+- **An album read with a limit gives the same photos on Immich 2.x and 3.x.** On 2.x the newest archived photos could be left out when the timeline ones already filled the limit. On 3.x an album that has archived photos is now read with one search, not two.
+
+### Changed
+
+- **Two changes of 2.0.15 that its notes left out.** `update_album` called with nothing to change answers with an error, where it used to send an empty update. And on Immich 2.x every tool that works on the contents of an album now reaches its archived photos, `rotate_assets(album_id)` and `revert_asset_edits(album_id)` included.
+- **Two more notes for assistants.** `is_archived=false` is for archived assets only: it also moves a hidden one, such as the video half of a live photo, into the timeline. And on Immich 2.x a photo that was archived and then trashed only shows in `list_assets(is_trashed=true)` with `is_archived=true` as well.
+
 ## [v2.0.15] - 2026-12-14
 
 ### Added

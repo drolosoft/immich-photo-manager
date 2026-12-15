@@ -19,6 +19,11 @@ def _file_created_at(asset: dict) -> str:
     return asset.get("fileCreatedAt") or ""
 
 
+def _is_archived(asset: dict) -> bool:
+    """Whether a search result is an archived asset."""
+    return asset.get("visibility") == archive_visibility(True)
+
+
 class AlbumsApi:
     """Albums and their contents on Immich 2.x and 3.x."""
 
@@ -41,14 +46,18 @@ class AlbumsApi:
         album contents. Pages through results; stops at `limit` if given.
         `with_exif` adds EXIF data (camera, GPS, etc.) to each returned asset.
 
-        An archived asset stays in its album, but the search disagrees about
-        it: Immich 3.x returns it and 2.x leaves it out unless `visibility`
-        asks for the archive. A second pass over the archive adds whatever the
-        first one missed, so an album reads the same on both.
+        An archived asset stays in its album, but the search differs between
+        versions: Immich 3.x returns it and 2.x leaves it out unless
+        `visibility` asks for the archive. A second pass over the archive adds
+        whatever the first one missed, so an album reads the same on both, with
+        or without a limit.
         """
         assets = await self._search_album_pages(album_id, limit, with_exif, archived_only=False)
-        if limit is not None and len(assets) >= limit:
-            return assets[:limit]
+
+        # An archived asset in the first answer means this server already
+        # includes the archive, and the second pass would only repeat it.
+        if any(_is_archived(asset) for asset in assets):
+            return assets
 
         seen_ids = {asset["id"] for asset in assets}
         archived = await self._search_album_pages(album_id, limit, with_exif, archived_only=True)

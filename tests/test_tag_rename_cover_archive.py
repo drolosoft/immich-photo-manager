@@ -1,8 +1,10 @@
 """Tag rename, album cover and the archive: what Immich does on each version.
 
-- update_tag: TagUpdateDto gained `name` in Immich 3.2.0. Older servers drop the
-  field, so a rename there answers 500 "Failed to update tag" (2.7.5 and 3.1.0)
-  and the tool must keep explaining the workaround instead of asking.
+- update_tag: TagUpdateDto gained `name` in Immich 3.2.0, but 3.2 renames the
+  tag and leaves the old name written in the photos, so the next metadata read
+  puts the old tag back on them (3.2.4). The rename holds from 3.3 (3.3.6,
+  3.4.2). Older servers drop the field and answer 500 "Failed to update tag"
+  (2.7.5 and 3.1.0). Below 3.3 the tool explains the workaround instead of asking.
 - update_album: PATCH /albums/{id} takes `albumThumbnailAssetId` on every
   version the plugin supports.
 - Archive: PUT /assets and PUT /assets/{id} take `visibility` ("archive" or
@@ -34,23 +36,29 @@ def _sent_body(route) -> dict:
     return json.loads(route.calls.last.request.content)
 
 
-# ── update_tag: rename from Immich 3.2 ───────────────────────────────────────
+# ── update_tag: rename from Immich 3.3 ───────────────────────────────────────
 
 
 class StubTagClient:
     """A tag endpoint behind a server of the given version."""
 
-    def __init__(self, major, minor, tags=None):
+    def __init__(self, major, minor, tags=None, version_status=None, list_status=None):
         self.version = {"major": major, "minor": minor, "patch": 0}
         self.version_requests = 0
         self.updates = []
         self.tags = tags or [{"id": "t1", "name": "old", "value": "old"}]
+        self.version_status = version_status
+        self.list_status = list_status
 
     async def get_server_version(self):
         self.version_requests += 1
+        if self.version_status:
+            raise _http_error(self.version_status, "Internal server error")
         return self.version
 
     async def list_tags(self):
+        if self.list_status:
+            raise _http_error(self.list_status, "Missing required permission: tag.read")
         return self.tags
 
     async def update_tag(self, tag_id, **fields):
@@ -58,9 +66,16 @@ class StubTagClient:
         return {"id": tag_id, "name": "old", "color": None, **fields}
 
 
+def _http_error(status, message):
+    request = httpx.Request("PATCH", f"{BASE}/api/albums/alb1")
+    response = httpx.Response(status, json={"message": message}, request=request)
+    return httpx.HTTPStatusError(message, request=request, response=response)
+
+
 @pytest.mark.asyncio
-async def test_update_tag_renames_on_immich_3_2(fake_ctx):
-    stub = StubTagClient(3, 2)
+@pytest.mark.parametrize("major, minor", [(3, 3), (3, 4), (4, 0)])
+async def test_update_tag_renames_from_immich_3_3(fake_ctx, major, minor):
+    stub = StubTagClient(major, minor)
     raw = await server.update_tag(fake_ctx(stub), tag_id="t1", name="Holidays")
     assert stub.updates == [{"name": "Holidays"}]
     assert json.loads(raw)["name"] == "Holidays"
@@ -74,13 +89,68 @@ async def test_update_tag_renames_and_recolors_in_one_call(fake_ctx):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("major, minor", [(2, 7), (3, 0), (3, 1)])
-async def test_update_tag_explains_the_workaround_before_immich_3_2(fake_ctx, major, minor):
+@pytest.mark.parametrize("major, minor", [(2, 7), (3, 0), (3, 1), (3, 2)])
+async def test_update_tag_explains_the_workaround_before_immich_3_3(fake_ctx, major, minor):
     stub = StubTagClient(major, minor)
     raw = await server.update_tag(fake_ctx(stub), tag_id="t1", name="Holidays")
     error = json.loads(raw)["error"]
-    assert "3.2" in error
+    assert "3.3" in error
     assert "create_tag" in error
+    assert stub.updates == []
+
+
+# A tag deleted while photos still carry it comes back on 2.7.5, 3.1.0 and
+# 3.2.4: its name stays written in the photo and the next metadata read
+# creates the tag again. Taking it off the photos first avoids that.
+
+
+@pytest.mark.asyncio
+async def test_update_tag_workaround_takes_the_old_tag_off_before_deleting_it(fake_ctx):
+    stub = StubTagClient(3, 1)
+    raw = await server.update_tag(fake_ctx(stub), tag_id="t1", name="Holidays")
+    error = json.loads(raw)["error"]
+    assert error.index("tag_assets") < error.index("untag_assets") < error.index("delete_tag")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", ["", "   "])
+async def test_update_tag_refuses_an_empty_name(fake_ctx, name):
+    stub = StubTagClient(3, 4)
+    raw = await server.update_tag(fake_ctx(stub), tag_id="t1", name=name, color="#00ff00")
+    assert "empty" in json.loads(raw)["error"]
+    assert stub.updates == []
+    assert stub.version_requests == 0
+
+
+@pytest.mark.asyncio
+async def test_update_tag_refuses_a_name_with_a_slash(fake_ctx):
+    tags = [
+        {"id": "t1", "name": "old", "value": "old"},
+        {"id": "t2", "name": "b", "value": "a/b"},
+    ]
+    stub = StubTagClient(3, 4, tags)
+    raw = await server.update_tag(fake_ctx(stub), tag_id="t1", name="a/b")
+    error = json.loads(raw)["error"]
+    assert "'/'" in error
+    assert "already" not in error
+    assert stub.updates == []
+
+
+@pytest.mark.asyncio
+async def test_update_tag_reports_a_failed_version_request_as_json(fake_ctx):
+    stub = StubTagClient(3, 4, version_status=500)
+    raw = await server.update_tag(fake_ctx(stub), tag_id="t1", name="Holidays")
+    assert json.loads(raw)["error"] == "Immich API error: 500"
+    assert stub.updates == []
+
+
+@pytest.mark.asyncio
+async def test_update_tag_reports_a_key_that_cannot_list_tags_as_json(fake_ctx):
+    stub = StubTagClient(3, 4, list_status=403)
+    raw = await server.update_tag(fake_ctx(stub), tag_id="t1", name="Holidays")
+    result = json.loads(raw)
+    assert result["error"] == "Immich API error: 403"
+    assert "tag.read" in result["detail"]
     assert stub.updates == []
 
 
@@ -159,21 +229,20 @@ class StubCapabilitiesClient:
 
 
 @pytest.mark.asyncio
-async def test_get_capabilities_says_tags_can_be_renamed_from_immich_3_2(fake_ctx):
-    raw = await server.get_capabilities(fake_ctx(StubCapabilitiesClient(3, 2)))
-    tag_quirks = [quirk for quirk in json.loads(raw)["quirks"] if "tag" in quirk.lower()]
-    assert len(tag_quirks) == 1
-    assert "never" not in tag_quirks[0]
-    assert "update_tag" in tag_quirks[0]
+async def test_get_capabilities_says_tags_can_be_renamed_from_immich_3_3(fake_ctx):
+    raw = await server.get_capabilities(fake_ctx(StubCapabilitiesClient(3, 3)))
+    rename_quirks = [quirk for quirk in json.loads(raw)["quirks"] if "rename" in quirk]
+    assert len(rename_quirks) == 1
+    assert "update_tag can rename" in rename_quirks[0]
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("major, minor", [(2, 7), (3, 1)])
-async def test_get_capabilities_says_tags_cannot_be_renamed_before_3_2(fake_ctx, major, minor):
+@pytest.mark.parametrize("major, minor", [(2, 7), (3, 1), (3, 2)])
+async def test_get_capabilities_says_tags_cannot_be_renamed_before_3_3(fake_ctx, major, minor):
     raw = await server.get_capabilities(fake_ctx(StubCapabilitiesClient(major, minor)))
-    tag_quirks = [quirk for quirk in json.loads(raw)["quirks"] if "tag" in quirk.lower()]
-    assert len(tag_quirks) == 1
-    assert "3.2" in tag_quirks[0]
+    rename_quirks = [quirk for quirk in json.loads(raw)["quirks"] if "rename" in quirk]
+    assert len(rename_quirks) == 1
+    assert "3.3" in rename_quirks[0]
 
 
 # ── update_album: the cover ──────────────────────────────────────────────────
@@ -207,12 +276,6 @@ class StubAlbumClient:
         if self.status:
             raise _http_error(self.status, "Invalid album thumbnail")
         return {"id": kwargs["album_id"], "albumThumbnailAssetId": kwargs.get("cover_asset_id")}
-
-
-def _http_error(status, message):
-    request = httpx.Request("PATCH", f"{BASE}/api/albums/alb1")
-    response = httpx.Response(status, json={"message": message}, request=request)
-    return httpx.HTTPStatusError(message, request=request, response=response)
 
 
 @pytest.mark.asyncio
@@ -353,8 +416,8 @@ async def test_search_metadata_filters_the_archive_by_visibility(client, is_arch
 # returns it, 2.7.5 leaves it out unless `visibility` asks for the archive.
 
 
-def _album_asset(asset_id: str, taken: str) -> dict:
-    return {"id": asset_id, "fileCreatedAt": taken, "type": "IMAGE"}
+def _album_asset(asset_id: str, taken: str, visibility: str = "timeline") -> dict:
+    return {"id": asset_id, "fileCreatedAt": taken, "type": "IMAGE", "visibility": visibility}
 
 
 def _album_page(items: list[dict]) -> Response:
@@ -366,7 +429,7 @@ def _album_page(items: list[dict]) -> Response:
 @respx.mock
 async def test_album_assets_include_the_archived_ones_immich_2_hides(client):
     newest = _album_asset("a3", "2026-03-03T10:00:00.000Z")
-    archived = _album_asset("a2", "2026-03-02T10:00:00.000Z")
+    archived = _album_asset("a2", "2026-03-02T10:00:00.000Z", "archive")
     oldest = _album_asset("a1", "2026-03-01T10:00:00.000Z")
 
     def immich_2_search(request):
@@ -382,19 +445,37 @@ async def test_album_assets_include_the_archived_ones_immich_2_hides(client):
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_album_assets_do_not_repeat_what_immich_3_already_returned(client):
+async def test_album_assets_take_one_search_when_immich_3_returns_the_archive(client):
     newest = _album_asset("a3", "2026-03-03T10:00:00.000Z")
-    archived = _album_asset("a2", "2026-03-02T10:00:00.000Z")
-
-    def immich_3_search(request):
-        body = json.loads(request.content)
-        if body.get("visibility") == "archive":
-            return _album_page([archived])
-        return _album_page([newest, archived])
-
-    respx.post(f"{BASE}/api/search/metadata").mock(side_effect=immich_3_search)
+    archived = _album_asset("a2", "2026-03-02T10:00:00.000Z", "archive")
+    route = respx.post(f"{BASE}/api/search/metadata").mock(return_value=_album_page([newest, archived]))
     assets = await client.get_album_assets("alb1")
     assert [asset["id"] for asset in assets] == ["a3", "a2"]
+    assert route.call_count == 1
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_album_assets_with_a_limit_are_the_newest_on_immich_2_too(client):
+    timeline = [
+        _album_asset("t3", "2026-03-03T10:00:00.000Z"),
+        _album_asset("t2", "2026-03-02T10:00:00.000Z"),
+        _album_asset("t1", "2026-03-01T10:00:00.000Z"),
+    ]
+    archived = [
+        _album_asset("x2", "2026-03-05T10:00:00.000Z", "archive"),
+        _album_asset("x1", "2026-03-04T10:00:00.000Z", "archive"),
+    ]
+
+    def immich_2_search(request):
+        body = json.loads(request.content)
+        if body.get("visibility") == "archive":
+            return _album_page(archived[:body["size"]])
+        return _album_page(timeline[:body["size"]])
+
+    respx.post(f"{BASE}/api/search/metadata").mock(side_effect=immich_2_search)
+    assets = await client.get_album_assets("alb1", limit=3)
+    assert [asset["id"] for asset in assets] == ["x2", "x1", "t3"]
 
 
 # ── Archive: what an unfiltered listing shows ────────────────────────────────
@@ -415,22 +496,26 @@ async def test_get_capabilities_has_no_archive_warning_on_immich_3(fake_ctx):
     assert not any("archived" in quirk for quirk in json.loads(raw)["quirks"])
 
 
-# ── Tags need a moment to settle on Immich 3.4 ───────────────────────────────
+# Immich 2.7.5 keeps its timeline-only default in the trash listing as well: a
+# photo that was archived and then trashed only shows with is_archived=true.
+
+
+@pytest.mark.asyncio
+async def test_get_capabilities_says_where_immich_2_lists_trashed_archived_photos(fake_ctx):
+    raw = await server.get_capabilities(fake_ctx(StubCapabilitiesClient(2, 7)))
+    assert any("is_trashed" in quirk for quirk in json.loads(raw)["quirks"])
+
+
+# ── A fresh tag needs a moment to settle ─────────────────────────────────────
 #
-# Immich 3.4.2 writes a new tag into the photo some seconds after tag_assets
-# and reads it back. A rename or an untag made inside that time is undone:
-# the old name, or the removed tag, is on the photo again three seconds later.
-# 2.7.5 and 3.1.0 do not do it.
+# Immich writes a new tag into the photo a moment after tag_assets and reads it
+# back. An untag made before that is undone on part of the photos (5 of 12 on
+# 2.7.5, 6 of 12 on 3.1.0, 7 of 12 on 3.4.2 with no wait; none after 2 s), and
+# so is a rename where Immich renames. Every version does it.
 
 
 @pytest.mark.asyncio
-async def test_get_capabilities_warns_that_fresh_tags_need_to_settle_on_3_4(fake_ctx):
-    raw = await server.get_capabilities(fake_ctx(StubCapabilitiesClient(3, 4)))
-    assert any("tag_assets" in quirk for quirk in json.loads(raw)["quirks"])
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("major, minor", [(2, 7), (3, 1)])
-async def test_get_capabilities_has_no_settle_warning_where_tags_are_immediate(fake_ctx, major, minor):
+@pytest.mark.parametrize("major, minor", [(2, 7), (3, 1), (3, 4)])
+async def test_get_capabilities_warns_that_fresh_tags_need_to_settle(fake_ctx, major, minor):
     raw = await server.get_capabilities(fake_ctx(StubCapabilitiesClient(major, minor)))
-    assert not any("tag_assets" in quirk for quirk in json.loads(raw)["quirks"])
+    assert any("tag_assets" in quirk for quirk in json.loads(raw)["quirks"])

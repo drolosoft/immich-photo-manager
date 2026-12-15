@@ -32,23 +32,21 @@ def _api_error(exc: httpx.HTTPStatusError) -> str:
     })
 
 
-# TagUpdateDto carries `name` from Immich 3.2.0; before that it only had `color`.
-TAG_RENAME_SINCE = (3, 2)
-
-# Seen on Immich 3.4.2 and not on 3.1.0: the server writes a new tag into the
-# photo some seconds after tag_assets and reads it back, which undoes a rename
-# or an untag made in between. Nothing in between was tested, so the warning
-# starts at the version that showed it.
-TAGS_SETTLE_SINCE = (3, 4)
+# The first Immich where a rename holds. TagUpdateDto carries `name` from
+# 3.2.0, but 3.2 only renames the tag itself: the old name stays written in the
+# photos, and the next time Immich reads their metadata it puts the old tag
+# back on them and takes the renamed one off (measured on 3.2.4). From 3.3 the
+# new name is written into the photos as well (3.3.6 and 3.4.2).
+TAG_RENAME_SINCE = (3, 3)
 
 
 async def _server_version(client) -> tuple[int, int, int]:
     """The Immich version as (major, minor, patch), for tools whose answer
     depends on it.
 
-    A tuple compares in version order, so a tool that needs Immich 3.2 writes
-    `await _server_version(client) >= (3, 2)`. A field the server leaves out
-    counts as 0, which sends the caller down the path of the older server.
+    Compare it with a constant such as TAG_RENAME_SINCE. A field the server
+    leaves out counts as 0, so an answer without a version is treated as an
+    old server.
     """
     version = await client.get_server_version()
     return (

@@ -10,7 +10,7 @@ import httpx
 from mcp.server.mcpserver import Context
 
 from ..app import mcp, _client
-from ._common import READ_ONLY, TAG_RENAME_SINCE, TAGS_SETTLE_SINCE
+from ._common import READ_ONLY, TAG_RENAME_SINCE
 
 @mcp.tool(title="Ping", annotations=READ_ONLY)
 async def ping(ctx: Context) -> str:
@@ -64,13 +64,14 @@ async def get_capabilities(ctx: Context) -> str:
             "Everything else in this answer is accurate."
         )
 
-    major = version.get("major", 0)
+    major = version.get("major") or 0
     minor = version.get("minor") or 0
     version_string = "%s.%s.%s" % (
         version.get("major"), version.get("minor"), version.get("patch"))
 
-    # Behaviour verified live on 2.7.5 and 3.1.0 — these are Immich facts the
-    # model cannot discover from the feature flags alone.
+    # Behaviour verified live on 2.7.5, 3.1.0 and 3.4.2 (the tag rename also on
+    # 3.2.4 and 3.3.6). These are Immich facts the model cannot discover from
+    # the feature flags alone.
     quirks = [
         "The edits API (rotate_assets, revert_asset_edits) applies to images only.",
         "Videos expose a single thumbnail; use get_video_frames for more moments.",
@@ -80,12 +81,12 @@ async def get_capabilities(ctx: Context) -> str:
     else:
         quirks.append(
             "Tags can change color but not be renamed on this server; renaming "
-            "needs Immich 3.2 or newer.")
-    if (major, minor) >= TAGS_SETTLE_SINCE:
-        quirks.append(
-            "A tag needs some seconds to settle after tag_assets: renaming it or "
-            "removing it from those assets right away is undone by the server. "
-            "Wait about half a minute first.")
+            "needs Immich 3.3 or newer. To replace a tag, take it off its assets "
+            "with untag_assets before delete_tag, or it comes back.")
+    quirks.append(
+        "A tag needs a moment to settle after tag_assets: removing it from "
+        "those assets right away, or renaming it, is undone by the server on "
+        "some of them. Wait a few seconds first, longer on a busy server.")
     if major >= 3:
         quirks.append(
             "Fetching an album does not include its assets; the plugin already "
@@ -100,6 +101,10 @@ async def get_capabilities(ctx: Context) -> str:
         quirks.append(
             "list_assets and search_metadata leave archived assets out on this "
             "server; list_assets(is_archived=true) lists them.")
+        quirks.append(
+            "A photo that was archived and then trashed is missing from "
+            "list_assets(is_trashed=true) on this server; add is_archived=true "
+            "to see it.")
 
     capabilities = {
         "server_version": version_string,

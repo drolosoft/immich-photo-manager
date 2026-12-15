@@ -40,6 +40,15 @@ env = {
 }
 results = []
 
+# The first Immich (major, minor) where a tag rename holds; the same value as
+# TAG_RENAME_SINCE in the plugin, repeated here because the harness only knows
+# the plugin through MCP.
+RENAME_SINCE = (3, 3)
+
+# Every tag name the harness creates. A run that stops half way leaves some of
+# them behind, and the next run removes them before it starts.
+HARNESS_TAG_NAMES = ("harness-tag", "harness-tag-2", "harness-keep", "harness-kept", "harness-taken")
+
 
 def rec(tool, ok, note=""):
     """Record one check and print its line; the summary at the end counts these."""
@@ -73,6 +82,13 @@ class LiveHarness:
         # must crash, not report every call as clean.
         err = bool(res.is_error) or (isinstance(data, dict) and "error" in data)
         return data, imgs, err, txt
+
+    @staticmethod
+    def tags_in(answer):
+        """The tag list inside a list_tags answer, whichever of its two shapes came."""
+        if isinstance(answer, list):
+            return answer
+        return (answer or {}).get("tags", [])
 
     @staticmethod
     def okj(data, failed):
@@ -249,7 +265,9 @@ class LiveHarness:
     async def check_archive(self):
         """Archive: out of the timeline, still in the album, and back again."""
         listed, _, _, _ = await self.call("list_assets", page=1, size=100)
-        total_before = listed.get("total") if isinstance(listed, dict) else None
+        # 0 when the listing failed: the count check below then fails as a
+        # recorded check, where None would stop the run on a subtraction.
+        total_before = listed.get("total", 0) if isinstance(listed, dict) else 0
 
         data, _, failed, _ = await self.call("update_asset_metadata", asset_id=PHOTO4, is_archived=True)
         asset, _, _, _ = await self.call("get_asset_info", asset_id=PHOTO4)
@@ -521,14 +539,11 @@ class LiveHarness:
     async def check_tags(self):
         """Tags (clean leftovers from earlier runs first)."""
         tag_list, _, _, _ = await self.call("list_tags")
-        for tag in tag_list if isinstance(tag_list, list) else tag_list.get("tags", []):
-            if tag.get("name") == "harness-tag":
+        for tag in self.tags_in(tag_list):
+            if tag.get("name") in HARNESS_TAG_NAMES:
                 await self.call("delete_tag", tag_id=tag["id"])
         self.kept_tag = None
-        if self.version >= (3, 2):
-            for tag in tag_list if isinstance(tag_list, list) else tag_list.get("tags", []):
-                if tag.get("name") in ("harness-keep", "harness-kept", "harness-taken"):
-                    await self.call("delete_tag", tag_id=tag["id"])
+        if self.version >= RENAME_SINCE:
             kept, _, _, _ = await self.call("create_tag", name="harness-keep")
             self.kept_tag = (kept or {}).get("id")
             await self.call("tag_assets", tag_id=self.kept_tag, asset_ids=[PHOTO2])
@@ -557,14 +572,14 @@ class LiveHarness:
         )
         data, _, failed, _ = await self.call("get_tag", tag_id=TID)
         rec("get_tag", self.okj(data, failed) and data.get("name") == "harness-tag", f"color={data.get('color')}")
-        # Immich renames tags from 3.2. Before that the plugin must say so and
-        # leave the tag alone.
-        if self.version < (3, 2):
+        # A rename holds from Immich 3.3. Before that the plugin must say so
+        # and leave the tag alone.
+        if self.version < RENAME_SINCE:
             data, _, failed, _ = await self.call("update_tag", tag_id=TID, name="harness-tag-2")
             unchanged, _, _, _ = await self.call("get_tag", tag_id=TID)
             rec(
                 "update_tag(name -> clear error)",
-                failed and "3.2" in str(data) and unchanged.get("name") == "harness-tag",
+                failed and "3.3" in str(data) and unchanged.get("name") == "harness-tag",
                 str(data)[:120],
             )
         else:
@@ -580,11 +595,11 @@ class LiveHarness:
         asset, _, _, _ = await self.call("get_asset_info", asset_id=PHOTO1)
         tag_names = [tag.get("name") for tag in asset.get("tags", [])]
         rec("tag_assets", (not failed) and "harness-tag" in tag_names, f"asset tags={tag_names}")
-        # Immich 3.4.2 puts a tag back when it is removed within seconds of
-        # tag_assets (it is still writing the tag into the photo). Twenty
-        # seconds were enough in every probe.
-        if self.version >= (3, 4):
-            await asyncio.sleep(20)
+        # Immich puts a tag back when it is removed right after tag_assets (it
+        # is still writing the tag into the photo). Two seconds were enough on
+        # an idle server and three were not in the middle of a run; twenty
+        # were enough in every probe.
+        await asyncio.sleep(20)
         data, _, failed, _ = await self.call("untag_assets", tag_id=TID, asset_ids=[PHOTO1])
         # Immich applies untagging asynchronously: the DELETE answers 200 before
         # the asset stops listing the tag. Give it up to ten seconds to converge.
@@ -596,6 +611,10 @@ class LiveHarness:
                 break
             await asyncio.sleep(1)
         rec("untag_assets", (not failed) and "harness-tag" not in tag_names, f"asset tags={tag_names}")
+        # PHOTO2 still carries the tag. Before Immich 3.3 a tag deleted like
+        # that comes back at the next metadata read, so it is taken off first.
+        await self.call("untag_assets", tag_id=TID, asset_ids=[PHOTO2])
+        await asyncio.sleep(5)
         data, _, failed, _ = await self.call("delete_tag", tag_id=TID)
         album, _, failed_again, _ = await self.call("get_tag", tag_id=TID)
         rec(
@@ -606,7 +625,7 @@ class LiveHarness:
         )
 
     async def check_tag_rename_round_trip(self, tag_id):
-        """Rename a tag no photo carries yet, there and back (Immich 3.2 or newer)."""
+        """Rename a tag no photo carries yet, there and back (Immich 3.3 or newer)."""
         data, _, failed, _ = await self.call("update_tag", tag_id=tag_id, name="harness-tag-2")
         renamed, _, _, _ = await self.call("get_tag", tag_id=tag_id)
         rec(
@@ -643,20 +662,32 @@ class LiveHarness:
     async def check_tag_rename_keeps_assets(self):
         """A photo tagged minutes ago keeps its tag through a rename.
 
-        Runs last on purpose. Immich 3.4.2 undoes a rename made within seconds
-        of tag_assets (it is still writing the tag into the photo and reads
-        the old name back), so the photo was tagged at the start of the run.
+        Runs last on purpose. Immich undoes a rename made right after
+        tag_assets (it is still writing the tag into the photo and reads the
+        old name back), so the photo was tagged earlier, in check_tags.
+
+        The rename also has to survive Immich reading the photo's metadata
+        again: on 3.2.4 it does not, the old tag returns to the photo. The
+        plugin has no tool for that job, so the harness asks the API for it.
         """
         if self.kept_tag is None:
             return
 
+        import httpx
+
         data, _, failed, _ = await self.call("update_tag", tag_id=self.kept_tag, name="harness-kept")
-        # The undo shows up within three seconds when it happens; five is enough.
-        await asyncio.sleep(5)
+        httpx.post(
+            f"{creds['base']}/api/assets/jobs",
+            headers={"x-api-key": creds["key"]},
+            json={"assetIds": [PHOTO2], "name": "refresh-metadata"},
+            timeout=30,
+        )
+        # On 3.2.4 the old tag was back well inside this wait.
+        await asyncio.sleep(25)
         asset, _, _, _ = await self.call("get_asset_info", asset_id=PHOTO2)
         tag_names = [tag.get("name") for tag in asset.get("tags", [])]
         every_tag, _, _, _ = await self.call("list_tags")
-        listed = [tag.get("name") for tag in (every_tag if isinstance(every_tag, list) else every_tag.get("tags", []))]
+        listed = [tag.get("name") for tag in self.tags_in(every_tag)]
         rec(
             "update_tag(rename keeps assets)",
             (not failed)
@@ -665,6 +696,8 @@ class LiveHarness:
             and "harness-keep" not in listed,
             f"photo tags={tag_names} old name listed={'harness-keep' in listed}",
         )
+        await self.call("untag_assets", tag_id=self.kept_tag, asset_ids=[PHOTO2])
+        await asyncio.sleep(5)
         await self.call("delete_tag", tag_id=self.kept_tag)
 
     async def check_upload_trash_lifecycle(self):

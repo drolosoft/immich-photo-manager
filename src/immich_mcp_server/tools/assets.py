@@ -72,7 +72,9 @@ async def update_asset_metadata(
         rating: -1 to reject the photo, or 1 to 5 stars. A rating cannot be
             cleared from here, and 0 is not a rating Immich 3.x accepts.
         is_archived: true moves the asset to the archive, out of the timeline;
-            false brings it back. It stays in its albums either way.
+            false brings it back. It stays in its albums either way. Send false
+            only for an archived asset: it also puts a hidden one, such as the
+            video half of a live photo, into the timeline.
 
     Returns: JSON with the updated asset object.
     """
@@ -135,7 +137,9 @@ async def update_assets_metadata(
         rating: -1 to reject them, or 1 to 5 stars. A rating cannot be cleared
             from here, and 0 is not a rating Immich 3.x accepts.
         is_archived: true moves them to the archive, out of the timeline; false
-            brings them back. They stay in their albums either way.
+            brings them back. They stay in their albums either way. Send false
+            only for archived assets: it also puts hidden ones, such as the
+            video half of a live photo, into the timeline.
 
     Returns: JSON with success and the number of assets updated.
     """

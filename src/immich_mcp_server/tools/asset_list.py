@@ -31,6 +31,7 @@ async def list_assets(
         is_archived: true = only archived, false = only the timeline. Omit for no
             filter: Immich 3.x then returns both, Immich 2.x leaves the archive out.
         is_trashed: true = only trashed items; false/omit = active library (Immich never mixes both).
+            On Immich 2.x a trashed item that was archived shows only with is_archived=true as well.
         asset_type: 'IMAGE' or 'VIDEO'. Omit for both.
         page: Page number, starting from 1 (default 1).
         size: Results per page (1-200, default 50).

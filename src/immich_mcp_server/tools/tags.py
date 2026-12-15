@@ -19,10 +19,28 @@ from ._common import (
     _server_version,
 )
 
+# What update_tag answers below TAG_RENAME_SINCE. The old tag is taken off the
+# photos before it is deleted because a tag deleted while photos still carry
+# it comes back: its name stays written in them and the next metadata read
+# creates the tag again (2.7.5, 3.1.0 and 3.2.4). The steps need a pause
+# between them for the same reason; ten seconds each were enough on 3.2.4,
+# and with no pause the old tag returned on one of two photos.
 RENAME_NEEDS_NEWER_IMMICH = (
-    "This Immich server cannot rename a tag: that needs Immich 3.2 or newer. "
-    "Nothing was changed. To rename here: create_tag with the new name, "
-    "tag_assets the same assets, then delete_tag the old tag.")
+    "This Immich server cannot rename a tag: that needs Immich 3.3 or newer. "
+    "Nothing was changed. To rename here: create_tag with the new name and "
+    "tag_assets the same assets. Wait ten seconds, untag_assets the old tag "
+    "from them, wait ten seconds more and delete_tag the old tag.")
+
+# Immich reads an empty `name` as "no rename" and answers 200 with the tag
+# unchanged, which would look like a rename that worked.
+EMPTY_NAME = "The new name cannot be empty. Nothing was changed."
+
+# Immich refuses the slash with a 400 of its own, but the check for a name
+# already in use runs first and would compare the whole path, so a nested
+# tag with that path got the wrong answer.
+SLASH_IN_NAME = (
+    "A tag name cannot contain '/'. update_tag renames the last part of a "
+    "nested tag and keeps its parents. Nothing was changed.")
 
 
 def _renamed_value(current_value: str, new_name: str) -> str:
@@ -39,8 +57,8 @@ async def _tag_in_the_way(client, tag_id: str, new_name: str) -> dict | None:
     """The other tag that already has the name a rename asks for, or None.
 
     Immich answers that rename with a bare 500 "Failed to update tag" (3.4.2),
-    which tells the caller nothing, so the tool looks before it asks. A tag id
-    Immich does not list returns None: the update itself will then say so.
+    which tells the caller nothing, so the tool checks the list first. A tag
+    id Immich does not list returns None: the update itself will then say so.
     """
     tags = await client.list_tags()
 
@@ -56,6 +74,36 @@ async def _tag_in_the_way(client, tag_id: str, new_name: str) -> dict | None:
         if tag.get("id") != tag_id and tag.get("value") == wanted_value:
             return tag
     return None
+
+
+async def _why_not_rename(client, tag_id: str, new_name: str) -> str | None:
+    """The reason a rename cannot go ahead, as the tool's error text, or None.
+
+    The checks run from the cheapest to the one that needs two requests, and
+    the first that fails ends the call before anything is sent to Immich.
+    """
+    if not new_name.strip():
+        return EMPTY_NAME
+
+    if "/" in new_name:
+        return SLASH_IN_NAME
+
+    # A server older than 3.2 drops `name` from the request: alone it answers
+    # 500, and next to a color it changes the color and keeps the old name.
+    # 3.2 takes the name and loses it again (see TAG_RENAME_SINCE). Asking for
+    # the version first is the only way to refuse the whole call.
+    if await _server_version(client) < TAG_RENAME_SINCE:
+        return RENAME_NEEDS_NEWER_IMMICH
+
+    other_tag = await _tag_in_the_way(client, tag_id, new_name)
+    if other_tag is None:
+        return None
+
+    return (
+        f"Another tag is already named '{other_tag.get('value')}' "
+        f"(id {other_tag.get('id')}), and Immich does not allow two. "
+        "Nothing was changed. To merge both, put that tag on this "
+        "tag's assets with tag_assets, then delete_tag this one.")
 
 
 @mcp.tool(title="List tags", annotations=READ_ONLY)
@@ -108,21 +156,23 @@ async def create_tag(ctx: Context, name: str, color: str = "") -> str:
 
 @mcp.tool(title="Update tag", annotations=CHANGES_OR_REMOVES)
 async def update_tag(ctx: Context, tag_id: str, name: str | None = None, color: str | None = None) -> str:
-    """Rename a tag or change its color. The assets keep the tag either way.
+    """Rename a tag or change its color. The assets keep the tag.
     Side effect: the change applies to every asset that carries this tag.
 
-    Renaming needs Immich 3.2 or newer. An older server cannot rename a tag, so
-    there the tool changes nothing and answers with the way around it:
-    create_tag with the new name, tag_assets, then delete_tag the old one.
+    Renaming needs Immich 3.3 or newer. On an older server the tool changes
+    nothing and answers with the workaround: create_tag with the new name,
+    tag_assets, then untag_assets the old tag and delete_tag it, with a pause
+    of ten seconds before each of the last two.
 
-    Do not rename a tag right after tagging assets with it. Immich 3.4 takes
-    some seconds to write a new tag into the photos, and a rename inside that
-    time is undone on them: the old name comes back as a second tag. Rename
-    first and tag afterwards, or wait about half a minute.
+    Do not rename a tag right after tagging assets with it. Immich writes a
+    new tag into the photos a moment later, and a rename made before that is
+    undone on some of them: they get the old name back as a new tag. Rename
+    first and tag afterwards, or wait a few seconds (longer when the server is
+    busy with other jobs).
 
     Args:
         tag_id: The tag's UUID.
-        name: New name for the tag, without '/' (Immich 3.2 or newer). Omit to keep current.
+        name: New name for the tag, without '/' (Immich 3.3 or newer). Omit to keep current.
         color: New hex color (e.g. '#FF5733'). Omit to keep current.
 
     Returns: JSON with the updated tag object.
@@ -135,24 +185,14 @@ async def update_tag(ctx: Context, tag_id: str, name: str | None = None, color: 
     if not fields:
         return json.dumps({"error": "No fields to update. Provide name or color."})
 
-    # A server older than 3.2 drops `name` from the request: alone it answers
-    # 500, and next to a color it changes the color and keeps the old name.
-    # Asking for the version first is the only way to refuse the whole call.
-    if name is not None and await _server_version(_client(ctx)) < TAG_RENAME_SINCE:
-        return json.dumps({"error": RENAME_NEEDS_NEWER_IMMICH})
-
-    if name is not None:
-        other_tag = await _tag_in_the_way(_client(ctx), tag_id, name)
-        if other_tag is not None:
-            return json.dumps({
-                "error": f"Another tag is already named '{other_tag.get('value')}' "
-                         f"(id {other_tag.get('id')}), and Immich does not allow two. "
-                         "Nothing was changed. To merge both, put that tag on this "
-                         "tag's assets with tag_assets, then delete_tag this one."
-            })
-
+    client = _client(ctx)
     try:
-        result = await _client(ctx).update_tag(tag_id, **fields)
+        if name is not None:
+            refusal = await _why_not_rename(client, tag_id, name)
+            if refusal is not None:
+                return json.dumps({"error": refusal})
+
+        result = await client.update_tag(tag_id, **fields)
         return json.dumps(result, default=str)
     except httpx.HTTPStatusError as exc:
         return _api_error(exc)
@@ -162,6 +202,11 @@ async def update_tag(ctx: Context, tag_id: str, name: str | None = None, color: 
 async def delete_tag(ctx: Context, tag_id: str) -> str:
     """Delete a tag and remove it from all assets. The assets themselves are unaffected.
     Side effect: permanently deletes the tag (cannot be undone).
+
+    Before Immich 3.3, a tag deleted while assets still carry it can come back:
+    its name stays written in the photos and Immich creates the tag again the
+    next time it reads their metadata. There, untag_assets first and delete
+    the tag a few seconds later.
 
     Args:
         tag_id: The tag's UUID to delete.
@@ -202,9 +247,10 @@ async def untag_assets(ctx: Context, tag_id: str, asset_ids: list[str]) -> str:
     """Remove a tag from multiple assets. The tag itself remains; only the association is
     removed. Side effect: removes tag-to-asset links.
 
-    Do not untag assets right after tagging them. Immich 3.4 takes some seconds
-    to write a new tag into the photos, and a tag removed inside that time comes
-    back. Wait about half a minute between tag_assets and untag_assets.
+    Do not untag assets right after tagging them. Immich writes a new tag
+    into the photos a moment later, and a tag removed before that comes back on
+    some of them. Wait a few seconds between tag_assets and untag_assets
+    (longer when the server is busy with other jobs).
 
     Args:
         tag_id: The tag UUID to remove from assets.
