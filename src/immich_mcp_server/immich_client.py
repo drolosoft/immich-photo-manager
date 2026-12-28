@@ -27,6 +27,7 @@ from .client.stacks import StacksApi
 from .client.partners import PartnersApi
 from .client.activities import ActivitiesApi
 from .client.download import DownloadApi
+from .client.folders import FoldersApi
 
 
 class ImmichClient(
@@ -50,6 +51,7 @@ class ImmichClient(
     PartnersApi,
     ActivitiesApi,
     DownloadApi,
+    FoldersApi,
     ImmichClientBase,
 ):
     """Async HTTP client for the Immich REST API."""

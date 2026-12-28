@@ -24,7 +24,7 @@
 
 If your [Immich](https://immich.app) library has grown past what you can manage by hand, **immich-photo-manager** gives any AI assistant direct access to your instance: search, organize, deduplicate, and curate albums through natural conversation. Works with Claude, Gemma, or any MCP-compatible client. Runs locally and talks only to your Immich; your originals stay on your server (see [what leaves your network](#what-leaves-your-network)).
 
-> **Tested, not assumed.** Every push runs 418 unit tests on CI. Every release is also run **live against real Immich 2.7.5, 3.1.0 and 3.4.2** (Docker, all 94 tools over the MCP protocol's legacy era, state re-read after each write) before it is tagged; both protocol eras (the legacy handshake and stateless 2026-07-28) are pinned on every push by SDK-free wire tests ([`tests/test_raw_wire_eras.py`](tests/test_raw_wire_eras.py)). The kit is in [`tests/live/`](tests/live/), reproducible by anyone. The demos in [`doc/demos/`](doc/demos/) are transcripts of real sessions, [Demo 11](doc/demos/11-album-walkthrough.md) is this exact flow prompt by prompt, and [Demo 12](doc/demos/12-video-frames-and-pdf.md) runs the video frames and PDF photobook on a real clip. Demos [13 to 18](doc/demos/README.md) cover everything added in 2.x (library discovery, OCR and people search, memories and stacks, partners and downloads, asset notes, the Docker image) from real sessions. Details: [How it's tested](#how-its-tested).
+> **Tested, not assumed.** Every push runs 418 unit tests on CI. Every release is also run **live against real Immich 2.7.5, 3.1.0 and 3.4.2** (Docker, all 95 tools over the MCP protocol's legacy era, state re-read after each write) before it is tagged; both protocol eras (the legacy handshake and stateless 2026-07-28) are pinned on every push by SDK-free wire tests ([`tests/test_raw_wire_eras.py`](tests/test_raw_wire_eras.py)). The kit is in [`tests/live/`](tests/live/), reproducible by anyone. The demos in [`doc/demos/`](doc/demos/) are transcripts of real sessions, [Demo 11](doc/demos/11-album-walkthrough.md) is this exact flow prompt by prompt, and [Demo 12](doc/demos/12-video-frames-and-pdf.md) runs the video frames and PDF photobook on a real clip. Demos [13 to 18](doc/demos/README.md) cover everything added in 2.x (library discovery, OCR and people search, memories and stacks, partners and downloads, asset notes, the Docker image) from real sessions. Details: [How it's tested](#how-its-tested).
 
 ![immich-photo-manager demo](assets/demo.gif)
 
@@ -171,7 +171,7 @@ Use the package entry point directly with `uvx`:
 
 ### 🐳 Run as a Docker container
 
-The server also ships as a multi-arch image (amd64 + arm64) on GitHub Container Registry, serving MCP over HTTP on port 8626, both protocol eras, same 94 tools:
+The server also ships as a multi-arch image (amd64 + arm64) on GitHub Container Registry, serving MCP over HTTP on port 8626, both protocol eras, same 95 tools:
 
 ```sh
 docker run -d -p 8626:8626 \
@@ -214,7 +214,7 @@ Model:  gemma4-26b-it (local, LM Studio)
 Query:  "Show me my Lanzarote albums"
 
 1. Getting MCP tool schemas...
-   94 MCP tools available
+   95 MCP tools available
 
 2. Asking Gemma 4...
    Gemma 4 chose: list_albums({})
@@ -268,7 +268,7 @@ RESULT: Zero cloud dependency, fully self-hosted stack.
 - **Sharing, both directions**: partner libraries (Immich's family sharing) and the comments and likes people leave on a shared album
 - **Originals out**: an album or a selection as one zip on your machine, with the size reported before the download starts
 - **Notes between sessions**: verdicts and actions stored on each asset, so the next cleanup skips what an earlier pass already reviewed
-- **Runs in Docker**: multi-arch image serving MCP over HTTP on port 8626, both protocol eras, same 94 tools
+- **Runs in Docker**: multi-arch image serving MCP over HTTP on port 8626, both protocol eras, same 95 tools
 - **Interactive galleries**: self-contained HTML pages with embedded thumbnails, 3 themes, 4 view modes, and a Cowork Actions Panel for batch operations
 
 ![Interactive gallery with Cowork Actions](assets/screenshot-03-gallery-selection.png)
@@ -279,7 +279,7 @@ RESULT: Zero cloud dependency, fully self-hosted stack.
 
 ## Tools
 
-The 94 tools by area. Parameters, return shapes and examples for each one are in the [MCP Tools Reference](doc/MCP-TOOLS.md).
+The 95 tools by area. Parameters, return shapes and examples for each one are in the [MCP Tools Reference](doc/MCP-TOOLS.md).
 
 - **Search**: `search_smart`, `search_metadata`, `search_explore`, `search_cities`, `search_places`, `search_suggestions`, `search_random`, `search_statistics`, `search_large_assets`, `list_assets`
 - **Albums**: `list_albums`, `get_album`, `create_album`, `update_album`, `delete_album`, `add_assets_to_album`, `remove_assets_from_album`
@@ -290,6 +290,7 @@ The 94 tools by area. Parameters, return shapes and examples for each one are in
 - **Duplicates and stacks**: `get_duplicates`, `resolve_duplicates`, `create_stack`, `list_stacks`, `get_stack`, `update_stack`, `delete_stack`
 - **Tags**: `list_tags`, `get_tag`, `create_tag`, `update_tag`, `delete_tag`, `tag_assets`, `untag_assets`
 - **Dates**: `get_timeline_buckets`, `get_timeline_bucket`, `get_calendar_heatmap`, `list_memories`, `create_memory`, `update_memory`, `delete_memory`
+- **Folders**: `list_folders`
 - **Sharing**: `list_shared_links`, `create_shared_link`, `get_shared_link`, `update_shared_link`, `delete_shared_link`, `list_users`, `list_partners`, `create_partner`, `update_partner`, `remove_partner`, `list_activities`, `create_activity`, `delete_activity`
 - **Download**: `get_download_info`, `download_archive`
 - **Trash**: `delete_assets`, `empty_trash`, `restore_trash`, `restore_assets`
@@ -322,7 +323,7 @@ Immich is excellent at storing and viewing your photos. But managing a large lib
 ## How it's tested
 
 - **Unit suite, every push**: 418 pytest cases on Python 3.10 and 3.13 (HTTP mocked), plus ruff. Releases are tagged only when this gate is green.
-- **Live, every tool, three Immich versions**: [`tests/live/`](tests/live/) starts real Immich **2.7.5**, **3.1.0** and **3.4.2** in Docker, fills them with a small library, and drives all 94 tools over the MCP protocol, re-reading state after each write. Run before every release; last full run 2026-12-15, 139/139 checks on 2.7.5 and 3.1.0 and 142/142 on 3.4.2 (it has three more checks, for the tag rename, which holds from Immich 3.3).
+- **Live, every tool, three Immich versions**: [`tests/live/`](tests/live/) starts real Immich **2.7.5**, **3.1.0** and **3.4.2** in Docker, fills them with a small library, and drives all 95 tools over the MCP protocol, re-reading state after each write. Run before every release; last full run 2026-12-15, 139/139 checks on 2.7.5 and 3.1.0 and 142/142 on 3.4.2 (it has three more checks, for the tag rename, which holds from Immich 3.3).
 - **In use**: [PyPI](https://pypi.org/project/immich-photo-manager/) downloads, merged PRs from four outside contributors, and the demos in [`doc/demos/`](doc/demos/) are transcripts of real sessions.
 
 ## Built with Claude
@@ -336,7 +337,7 @@ This is a Claude plugin, and Claude is a collaborator on the code: the design, t
 | **[Getting Started](doc/GETTING-STARTED.md)** | Installation, manual MCP setup, deployment options, and troubleshooting |
 | **[Environment Setup](doc/GETTING-STARTED.md#environment-setup-detailed)** | Detailed setup: git, Python, venv, HTTP/stdio launch, Open WebUI, and common issues |
 | **[Skills Reference](doc/SKILLS.md)** | All 13 skills: workflows, triggers, parameters, output formats |
-| **[MCP Tools Reference](doc/MCP-TOOLS.md)** | All 94 MCP tools: parameters, return types, examples |
+| **[MCP Tools Reference](doc/MCP-TOOLS.md)** | All 95 MCP tools: parameters, return types, examples |
 | **[Architecture](doc/ARCHITECTURE.md)** | How base64-embedded thumbnails solve the Cowork sandbox restriction |
 | **[MCP 2026-07-28](doc/MCP-2026-07-28.md)** | Dual-era support: legacy handshake and the stateless revision from one server, and how it is verified |
 | **[CORS Setup Guide](doc/CORS-SETUP.md)** | Optional, enable direct URL thumbnail loading for browser-viewed galleries |

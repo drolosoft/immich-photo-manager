@@ -60,6 +60,7 @@ TOOL_NAMES = (
     "list_activities",
     "list_albums",
     "list_assets",
+    "list_folders",
     "list_memories",
     "list_partners",
     "list_people",

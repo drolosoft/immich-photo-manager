@@ -6,6 +6,10 @@ All notable changes to immich-photo-manager are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`list_folders`**: every distinct original folder path in one call, where the only way before was to page through every asset and read its `originalPath`. It covers folders holding your own timeline assets. A scoped API key needs `folder.read` (Immich 2.5 or newer; older versions need a key with all permissions). 95 tools.
+
 ## [v2.0.16] - 2026-12-15
 
 ### Fixed
