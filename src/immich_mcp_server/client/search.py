@@ -20,6 +20,8 @@ class SearchApi:
         model: str | None = None,
         taken_after: str | None = None,
         taken_before: str | None = None,
+        created_after: str | None = None,
+        created_before: str | None = None,
         is_favorite: bool | None = None,
         is_archived: bool | None = None,
         asset_type: str | None = None,
@@ -46,6 +48,10 @@ class SearchApi:
             body["takenAfter"] = to_immich_datetime(taken_after)
         if taken_before:
             body["takenBefore"] = to_immich_datetime(taken_before)
+        if created_after:
+            body["createdAfter"] = to_immich_datetime(created_after)
+        if created_before:
+            body["createdBefore"] = to_immich_datetime(created_before)
         if is_favorite is not None:
             body["isFavorite"] = is_favorite
         if is_archived is not None:

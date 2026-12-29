@@ -54,6 +54,7 @@ The Immich Photo Manager MCP server exposes 95 tools that Claude can use to inte
 | `model` | string | "iPhone 14 Pro" |
 | `taken_after` | ISO date | "2023-06-01" |
 | `taken_before` | ISO date | "2023-06-30" |
+| `created_after` / `created_before` | ISO date | "2023-07-01" (when it was uploaded to Immich, not when it was taken) |
 | `asset_type` | string | "IMAGE" or "VIDEO" |
 | `is_favorite` | boolean | true |
 | `ocr` | string | "boarding pass" (text recognized inside the image; needs OCR enabled on the server) |
