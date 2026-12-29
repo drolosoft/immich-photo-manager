@@ -1,6 +1,6 @@
 # 🐳 Run it as a container
 
-The usual setup runs the server on your machine through `uvx`, one process per client. The other way is a container: one long-lived server on the box that already runs Immich, reachable over HTTP by whatever clients you point at it. The image is published multi-arch (amd64 and arm64) as `ghcr.io/drolosoft/immich-photo-manager`, it serves MCP on port 8626, and it holds the same 94 tools.
+The usual setup runs the server on your machine through `uvx`, one process per client. The other way is a container: one long-lived server on the box that already runs Immich, reachable over HTTP by whatever clients you point at it. The image is published multi-arch (amd64 and arm64) as `ghcr.io/drolosoft/immich-photo-manager`, it serves MCP on port 8626, and it holds the same 95 tools.
 
 ## 1. One command
 

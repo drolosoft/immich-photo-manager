@@ -20,6 +20,7 @@ import pytest
 import respx
 from httpx import Response
 
+from immich_mcp_server import server
 from immich_mcp_server.client.base import to_immich_datetime
 from immich_mcp_server.immich_client import ImmichClient
 
@@ -51,6 +52,19 @@ async def test_search_metadata_widens_a_bare_taken_date(client):
     body = json.loads(route.calls[0].request.content)
     assert body["takenAfter"] == "2019-01-01T00:00:00.000Z"
     assert body["takenBefore"] == "2019-12-31T00:00:00.000Z"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_search_metadata_tool_filters_by_upload_date(client, fake_ctx):
+    route = respx.post(f"{BASE}/api/search/metadata").mock(
+        return_value=Response(200, json={"assets": {"items": [], "total": 0}}))
+    await server.search_metadata(
+        fake_ctx(client), created_after="2026-01-01", created_before="2026-01-31")
+    body = json.loads(route.calls[0].request.content)
+    assert body["createdAfter"] == "2026-01-01T00:00:00.000Z"
+    assert body["createdBefore"] == "2026-01-31T00:00:00.000Z"
+    assert "takenAfter" not in body
 
 
 @pytest.mark.asyncio

@@ -1255,6 +1255,21 @@ class LiveHarness:
             self.okj(data, failed) and timeline_flag is True,
             f"in_timeline={timeline_flag}",
         )
+        # Sharing one album needs an album the partner does not have yet.
+        created, _, _, _ = await self.call("create_album", name="harness shared album")
+        shared_id = created.get("id") if isinstance(created, dict) else None
+        data, _, failed, _ = await self.call("share_album", album_id=shared_id, user_id=partner_id)
+        seen = httpx.get(f"{creds['base']}/api/albums/{shared_id}", headers=bearer, timeout=30)
+        roles = {
+            entry["user"]["id"]: entry["role"] for entry in seen.json().get("albumUsers", [])
+        }
+        rec(
+            "share_album",
+            self.okj(data, failed) and seen.status_code == 200 and roles.get(partner_id) == "editor",
+            f"partner_sees_album={seen.status_code == 200} role={roles.get(partner_id)}",
+        )
+        await self.call("delete_album", album_id=shared_id)
+
         data, _, failed, _ = await self.call("remove_partner", user_id=partner_id)
         removed = data.get("success") if isinstance(data, dict) else None
         after, _, _, _ = await self.call("list_partners")

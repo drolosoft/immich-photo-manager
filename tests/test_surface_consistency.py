@@ -1,4 +1,4 @@
-"""One shape for the whole 94-tool surface: parameter names, delete payloads,
+"""One shape for the whole 95-tool surface: parameter names, delete payloads,
 list totals, empty-input guards, partial failures and Immich error reporting.
 
 The tools grew in seven batches, and each batch answered these questions its own
@@ -149,6 +149,9 @@ class StubRefusingClient:
     async def update_partner(self, user_id, **kwargs):
         raise self.error
 
+    async def share_album(self, album_id, user_id, **kwargs):
+        raise self.error
+
     async def create_activity(self, album_id, **kwargs):
         raise self.error
 
@@ -170,6 +173,7 @@ class StubRefusingClient:
     (server.create_stack, {"asset_ids": ["a1", "a2"]}, 400),
     (server.create_partner, {"user_id": "u1"}, 400),
     (server.update_partner, {"user_id": "u1", "in_timeline": True}, 400),
+    (server.share_album, {"album_id": "alb1", "user_id": "u1"}, 400),
     (server.create_activity, {"album_id": "alb1", "comment": "hi"}, 400),
     (server.list_activities, {"album_id": "nope"}, 404),
     (server.get_timeline_bucket, {"time_bucket": "not-a-bucket"}, 400),

@@ -162,6 +162,14 @@ class AlbumsApi:
         """Delete an album (does NOT delete photos)."""
         await self._request("DELETE", f"/albums/{album_id}")
 
+    async def share_album(self, album_id: str, user_id: str, role: str = "editor") -> dict:
+        """Share an album with another user on the server; answers with the album."""
+        return await self._request(
+            "PUT",
+            f"/albums/{album_id}/users",
+            json={"albumUsers": [{"userId": user_id, "role": role}]},
+        )
+
     async def add_assets_to_album(self, album_id: str, asset_ids: list[str]) -> list[dict]:
         """Add assets to an album."""
         return await self._request(

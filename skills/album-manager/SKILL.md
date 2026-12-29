@@ -51,6 +51,7 @@ Use the Immich MCP tools for all API interactions:
 - `get_album`: Get album details including all assets and the current cover (`albumThumbnailAssetId`)
 - `update_album`: Rename an album, change its description or set its cover with `cover_asset_id` (one of the album's own assets)
 - `delete_album`: Delete an album (does NOT delete the photos)
+- `share_album`: Share an album with another user on the same server (find the id with `list_users`)
 - `create_shared_link`: Create a public shared link for an album (makes it visible in Gallery)
 - `get_asset_info`: Get full metadata for a specific asset (GPS, EXIF, dates)
 - `get_statistics`: Get library statistics (total photos, videos, storage)

@@ -1,4 +1,5 @@
-"""Albums: list, read (with assets and people), create, update, delete, add and remove assets.
+"""Albums: list, read (with assets and people), create, update, delete, share with a user,
+add and remove assets.
 
 Every `@mcp.tool()` here registers on the shared FastMCP app from `..app` when this
 module is imported; `server.py` imports all tool modules and re-exports the functions.
@@ -11,6 +12,9 @@ from mcp.server.mcpserver import Context
 
 from ..app import mcp, _client
 from ._common import ADDS_ONLY, CHANGES_OR_REMOVES, READ_ONLY, _album_assets, _api_error
+
+# The roles Immich lets an album be shared with; the owner is never assigned here.
+ALBUM_ROLES = ("editor", "viewer")
 
 @mcp.tool(title="List albums", annotations=READ_ONLY)
 async def list_albums(
@@ -213,6 +217,37 @@ async def delete_album(ctx: Context, album_id: str) -> str:
     # `deleted` carries the subject and `success` the boolean, the one shape every
     # delete tool answers with; album_id stays for callers that already read it.
     return json.dumps({"success": True, "deleted": album_id, "album_id": album_id})
+
+
+@mcp.tool(title="Share album", annotations=ADDS_ONLY)
+async def share_album(
+    ctx: Context, album_id: str, user_id: str, role: str = "editor"
+) -> str:
+    """Share one album with another user on the same server. Use this for a common
+    album; create_partner shares the whole library and create_shared_link makes a
+    public URL instead. Find the id with list_users. The album's owner and its
+    editors can share it. A user who already has the album keeps their role.
+    Side effect: the user sees the album, and an editor can add photos.
+
+    Args:
+        album_id: The album's UUID.
+        user_id: The user to share with.
+        role: 'editor' (sees the album and adds photos, the default) or 'viewer' (only sees it).
+
+    Returns: JSON with album_id, user_id and the role the user has now.
+    """
+    if role not in ALBUM_ROLES:
+        return json.dumps({"error": f"role must be one of: {', '.join(ALBUM_ROLES)}."})
+
+    # For a user who already has the album Immich 2.x answers 400 and 3.x or newer
+    # answers 200 without changing the role, so the role is read from the answer.
+    try:
+        album = await _client(ctx).share_album(album_id, user_id, role=role)
+    except httpx.HTTPStatusError as exc:
+        return _api_error(exc)
+
+    roles = {entry["user"]["id"]: entry["role"] for entry in album.get("albumUsers", [])}
+    return json.dumps({"album_id": album_id, "user_id": user_id, "role": roles.get(user_id)})
 
 
 @mcp.tool(title="Add assets to album", annotations=ADDS_ONLY)

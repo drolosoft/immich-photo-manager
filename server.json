@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.drolosoft/immich-photo-manager",
   "title": "Immich Photo Manager",
-  "description": "Photo management for self-hosted Immich: search, albums, duplicates, faces, PDF reports. 94 tools.",
+  "description": "Photo management for self-hosted Immich: search, albums, duplicates, faces, PDF reports. 95 tools.",
   "websiteUrl": "https://github.com/drolosoft/immich-photo-manager",
   "repository": {
     "url": "https://github.com/drolosoft/immich-photo-manager",

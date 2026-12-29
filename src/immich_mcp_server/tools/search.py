@@ -22,6 +22,8 @@ async def search_metadata(
     model: str = "",
     taken_after: str = "",
     taken_before: str = "",
+    created_after: str = "",
+    created_before: str = "",
     is_favorite: bool | None = None,
     asset_type: str = "",
     ocr: str = "",
@@ -44,6 +46,8 @@ async def search_metadata(
         model: Camera model string (e.g. 'iPhone 14 Pro', 'EOS R5').
         taken_after: ISO date — return only assets captured after this date.
         taken_before: ISO date — return only assets captured before this date.
+        created_after: ISO date — return only assets uploaded to Immich after this date.
+        created_before: ISO date — return only assets uploaded to Immich before this date.
         is_favorite: If true, only return favorites.
         asset_type: 'IMAGE' or 'VIDEO'. Omit for both.
         ocr: Text recognized inside the image (tickets, signs, documents). Needs
@@ -67,6 +71,8 @@ async def search_metadata(
             model=model or None,
             taken_after=taken_after or None,
             taken_before=taken_before or None,
+            created_after=created_after or None,
+            created_before=created_before or None,
             is_favorite=is_favorite,
             asset_type=asset_type or None,
             ocr=ocr or None,
