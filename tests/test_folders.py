@@ -119,3 +119,14 @@ async def test_add_folders_with_nothing_found_skips_the_album_call(fake_ctx, cli
     assert result["folders"] == [{"path": "/typo", "assets": 0}]
     assert (result["found"], result["added"], result["failed"]) == (0, 0, 0)
     assert not add.called
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_add_folders_reports_a_rejected_album_add(fake_ctx, client):
+    _mock_folders({"/lib/one": [("a", "/lib/one/1.jpg")]})
+    respx.put(f"{BASE}/api/albums/alb/assets").mock(return_value=Response(
+        403, json={"message": "Missing required permission: albumAsset.create"}))
+    result = json.loads(await server.add_folders_to_album(fake_ctx(client), "alb", ["/lib/one"]))
+    assert result["error"] == "Immich API error: 403"
+    assert "albumAsset.create" in result["detail"]

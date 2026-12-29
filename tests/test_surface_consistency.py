@@ -1,4 +1,4 @@
-"""One shape for the whole 94-tool surface: parameter names, delete payloads,
+"""One shape for the whole 96-tool surface: parameter names, delete payloads,
 list totals, empty-input guards, partial failures and Immich error reporting.
 
 The tools grew in seven batches, and each batch answered these questions its own
