@@ -17,6 +17,7 @@ from tool_manifest import TOOL_NAMES
 # Nothing that existed before the call is changed or removed by them.
 ADDITIVE_TOOLS = {
     "add_assets_to_album",
+    "add_folders_to_album",
     "create_activity",
     "create_album",
     "create_memory",
