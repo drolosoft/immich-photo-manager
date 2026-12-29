@@ -813,6 +813,29 @@ class LiveHarness:
             self.okj(data, failed) and isinstance(data.get("total"), int),
             f"total={data.get('total') if isinstance(data, dict) else data}",
         )
+        data, _, failed, _ = await self.call("list_folders")
+        folders = data.get("folders", []) if isinstance(data, dict) else []
+        rec(
+            "list_folders",
+            self.okj(data, failed) and len(folders) >= 1 and data.get("total") == len(folders),
+            f"total={len(folders)}",
+        )
+        album, _, _, _ = await self.call("create_album", name="Harness Folders Album")
+        folders_album = album.get("id")
+        first, _, failed, _ = await self.call("add_folders_to_album", album_id=folders_album, folders=folders)
+        again, _, failed_again, _ = await self.call("add_folders_to_album", album_id=folders_album, folders=folders)
+        album, _, _, _ = await self.call("get_album", album_id=folders_album)
+        rec(
+            "add_folders_to_album",
+            self.okj(first, failed)
+            and self.okj(again, failed_again)
+            and all(folder["assets"] >= 1 for folder in first["folders"])
+            and first["added"] == first["found"] == len(album["asset_ids"])
+            and again["already_in_album"] == first["found"]
+            and again["added"] == 0,
+            f"first={first} again={again}",
+        )
+        await self.call("delete_album", album_id=folders_album)
         # Immich only lists a city in explore once it holds minAssetsPerField=5
         # assets and the lab has 2 per city, so cities stay empty here. Immich 3.x
         # adds a recents field (createdAt) that always carries items, so only

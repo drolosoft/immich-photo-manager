@@ -10,6 +10,7 @@ otherwise.
 
 TOOL_NAMES = (
     "add_assets_to_album",
+    "add_folders_to_album",
     "clear_asset_notes",
     "create_activity",
     "create_album",
@@ -60,6 +61,7 @@ TOOL_NAMES = (
     "list_activities",
     "list_albums",
     "list_assets",
+    "list_folders",
     "list_memories",
     "list_partners",
     "list_people",

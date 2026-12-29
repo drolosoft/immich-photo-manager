@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-The Immich Photo Manager MCP server exposes 94 tools that Claude can use to interact with your Immich instance. These tools are the building blocks that all skills use internally.
+The Immich Photo Manager MCP server exposes 96 tools that Claude can use to interact with your Immich instance. These tools are the building blocks that all skills use internally.
 
 ---
 
@@ -153,6 +153,13 @@ The cheap way to browse by date: one call maps the whole library month by month.
 | `get_timeline_buckets` | One bucket per month with its asset count (filterable by album, person, tag) | {timeBucket, count} rows |
 | `get_timeline_bucket` | The assets of one month bucket | {asset_id, date, is_image, city...} rows |
 | `get_calendar_heatmap` | Photos per day over a range, gaps and busy periods. Native on Immich 3.x, built from the timeline on 2.x | {source, total, series[{date, count}]} |
+
+### Folders (2)
+
+| Tool | Description | Returns |
+|------|-------------|---------|
+| `list_folders` | Every distinct original folder path, in one call | {total, folders} |
+| `add_folders_to_album` | Add everything in the given folders to an existing album (modifies the album) | Counts per folder, plus found, added, already_in_album, failed |
 
 ### Albums (7)
 
@@ -702,6 +709,51 @@ Photos per day over a range: gaps, busy periods and library health, without list
 Returns `{source, total, series}`, where `series` holds `{date, count}` for the days that had activity, oldest first. A day missing from the series had nothing. `source` says where the numbers came from: `"immich"` on 3.x, which answers natively, or `"timeline"` on 2.x, where the same shape is built from the timeline buckets (capture dates only, so `heatmap_type="Upload"` returns an explanatory error there instead).
 
 > **Pass the narrowest range that answers the question.** The 2.x fallback costs one request per month in range, so a wide range is a slow call. An omitted bound means the server default on 3.x, but the last 365 days on 2.x, so that an open-ended call does not walk every month the library has ever held.
+
+### `list_folders`
+
+Every distinct folder the original files live in, without paging through assets. No parameters. Returns `{total, folders}`, a plain list of path strings:
+
+```json
+{
+  "total": 2,
+  "folders": ["/library/2024/Lisbon", "/library/2024/Porto"]
+}
+```
+
+The list comes from Immich's `GET /api/view/folder/unique-paths`. It covers folders that directly hold at least one of your own timeline assets. Folders whose assets are all archived, hidden, locked or in the trash are left out, and so are partners' folders and parent folders that only contain other folders.
+
+**API key permission:** `folder.read` on Immich 2.5.0 or newer. Older versions have no specific permission for this route, so they need a key with all permissions. A key without it gets the usual JSON error with status 403.
+
+### `add_folders_to_album`
+
+Adds every asset in the given original folders to an existing album. The server finds the assets itself, so their ids never pass through the conversation.
+
+**Parameters:**
+- `album_id` (string, required): the target album
+- `folders` (array of strings, required): folder paths exactly as `list_folders` returns them
+
+```json
+{
+  "album_id": "…",
+  "folders": [
+    {"path": "/library/2024/Lisbon", "assets": 120},
+    {"path": "/library/2024/Lisbno", "assets": 0}
+  ],
+  "found": 120,
+  "added": 115,
+  "already_in_album": 4,
+  "failed": 1,
+  "failure_reasons": {"no_permission": 1}
+}
+```
+
+- **Subfolders are not included.** Pass each one explicitly.
+- A folder with `0` assets is usually a mistyped path.
+- It covers the same assets as `list_folders`: your own timeline, without archived, hidden, locked or trashed ones.
+- All folders are read before anything is added, so a failed lookup leaves the album unchanged. Running it again only adds what is missing.
+
+**API key permissions:** `folder.read` and `albumAsset.create` on Immich 2.5.0 or newer. Older versions need a key with all permissions, as for `list_folders`.
 
 ### `list_memories` / `create_memory` / `update_memory` / `delete_memory`
 

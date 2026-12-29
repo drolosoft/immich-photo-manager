@@ -6,6 +6,11 @@ All notable changes to immich-photo-manager are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`list_folders`**: every distinct original folder path in one call, where the only way before was to page through every asset and read its `originalPath`. It covers folders holding your own timeline assets. A scoped API key needs `folder.read` (Immich 2.5 or newer; older versions need a key with all permissions).
+- **`add_folders_to_album`**: puts everything in the given original folders into an existing album. The server looks the assets up itself, so no asset ids pass through the chat. It returns counts per folder and totals for added, already in the album and failed; running it again is safe. Subfolders are not included unless you pass them. A scoped API key needs `folder.read` and `albumAsset.create`. 96 tools.
+
 ## [v2.0.16] - 2026-12-15
 
 ### Fixed
