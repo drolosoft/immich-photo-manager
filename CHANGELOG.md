@@ -6,6 +6,10 @@ All notable changes to immich-photo-manager are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`share_album` shares one album with another user on the server**, as editor (default) or viewer. Until now an album could only be published with a public link, or the whole library shared with a partner.
+
 ## [v2.0.16] - 2026-12-15
 
 ### Fixed

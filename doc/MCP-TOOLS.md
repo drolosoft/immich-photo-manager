@@ -1,6 +1,6 @@
 # MCP Tools Reference
 
-The Immich Photo Manager MCP server exposes 94 tools that Claude can use to interact with your Immich instance. These tools are the building blocks that all skills use internally.
+The Immich Photo Manager MCP server exposes 95 tools that Claude can use to interact with your Immich instance. These tools are the building blocks that all skills use internally.
 
 ---
 
@@ -154,7 +154,7 @@ The cheap way to browse by date: one call maps the whole library month by month.
 | `get_timeline_bucket` | The assets of one month bucket | {asset_id, date, is_image, city...} rows |
 | `get_calendar_heatmap` | Photos per day over a range, gaps and busy periods. Native on Immich 3.x, built from the timeline on 2.x | {source, total, series[{date, count}]} |
 
-### Albums (7)
+### Albums (8)
 
 | Tool | Description | Modifies? |
 |------|-------------|-----------|
@@ -163,6 +163,7 @@ The cheap way to browse by date: one call maps the whole library month by month.
 | `create_album` | Create a new album with name, description, and optional initial assets | Yes |
 | `update_album` | Update album name, description or cover (`cover_asset_id`, one of the album's own assets) | Yes |
 | `delete_album` | Delete an album (photos are NOT deleted) | Yes |
+| `share_album` | Share one album with another user on the server, as `editor` (default) or `viewer` | Yes |
 | `add_assets_to_album` | Add assets to an album by ID | Yes |
 | `remove_assets_from_album` | Remove assets from an album (photos stay in library) | Yes |
 
@@ -449,6 +450,20 @@ Returns `{reverted: count, failed: count, album?: name}`.
 ```
 
 Returns: Album object with `id` for use with other tools. `asset_ids` is optional: pass it to add photos at creation time.
+
+### `share_album`
+
+```json
+{
+  "album_id": "uuid-of-album",
+  "user_id": "uuid-of-user",
+  "role": "editor"
+}
+```
+
+Gives another user on the same server this one album. An `editor` (the default) also adds photos, a `viewer` only sees them. Find the id with `list_users`. The album's owner and its editors can share it. A user who already has the album keeps their role: Immich 3.x and newer answer without changing it, 2.x refuses with a readable error. A restricted API key needs the `albumUser.create` permission.
+
+Returns `{album_id, user_id, role}`, with the role the user has after the call.
 
 ### `add_assets_to_album`
 

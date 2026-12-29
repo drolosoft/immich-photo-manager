@@ -90,6 +90,7 @@ TOOL_NAMES = (
     "search_smart",
     "search_statistics",
     "search_suggestions",
+    "share_album",
     "tag_assets",
     "untag_assets",
     "update_album",

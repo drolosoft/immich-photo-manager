@@ -31,6 +31,7 @@ ADDITIVE_TOOLS = {
     "restore_trash",
     "review_assets",
     "rotate_assets",
+    "share_album",
     "tag_assets",
     "upload_asset",
 }
