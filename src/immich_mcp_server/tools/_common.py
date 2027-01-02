@@ -42,9 +42,12 @@ def _format_asset_page(result: dict, page: int) -> str:
     else:
         output["page_count"] = block.get("count", len(items))
 
-    for source, target in (("nextCursor", "next_cursor"), ("nextPage", "next_page")):
-        if block.get(source) is not None:
-            output[target] = block[source]
+    next_cursor = block.get("nextCursor")
+    next_page = block.get("nextPage")
+    if next_cursor is not None:
+        output["next_cursor"] = next_cursor
+    if next_page is not None:
+        output["next_page"] = next_page
     return json.dumps(output, default=str)
 
 
