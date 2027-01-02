@@ -5,7 +5,7 @@ Mixin of `ImmichClient` (see `immich_client.py`).
 
 from typing import Any
 
-from .base import archive_visibility, to_immich_datetime
+from .base import archive_visibility, search_page_body, to_immich_datetime
 
 
 class SearchApi:
@@ -32,11 +32,7 @@ class SearchApi:
         cursor: str | None = None,
     ) -> dict:
         """Search assets by EXIF metadata (location, camera, dates)."""
-        body: dict[str, Any] = {"size": size}
-        if cursor:
-            body["cursor"] = cursor
-        else:
-            body["page"] = page
+        body: dict[str, Any] = {"size": size, "page": page}
         if city:
             body["city"] = city
         if state:
@@ -65,7 +61,7 @@ class SearchApi:
             body["tagIds"] = tag_ids
         if album_ids:
             body["albumIds"] = album_ids
-        return await self._request("POST", "/search/metadata", json=body)
+        return await self._request("POST", "/search/metadata", json=search_page_body(body, cursor))
 
     async def search_smart(
         self,
@@ -84,11 +80,7 @@ class SearchApi:
         cursor: str | None = None,
     ) -> dict:
         """AI-powered semantic search using CLIP (e.g. 'sunset at the beach')."""
-        body: dict[str, Any] = {"query": query, "size": size}
-        if cursor:
-            body["cursor"] = cursor
-        else:
-            body["page"] = page
+        body: dict[str, Any] = {"query": query, "size": size, "page": page}
         if city:
             body["city"] = city
         if state:
@@ -107,7 +99,7 @@ class SearchApi:
             body["tagIds"] = tag_ids
         if album_ids:
             body["albumIds"] = album_ids
-        return await self._request("POST", "/search/smart", json=body)
+        return await self._request("POST", "/search/smart", json=search_page_body(body, cursor))
 
     async def search_explore(self) -> list:
         """Library overview grouped by explore field (cities, semantic tags)."""

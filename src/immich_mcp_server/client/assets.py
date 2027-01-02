@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from .base import archive_visibility, to_immich_datetime
+from .base import archive_visibility, search_page_body, to_immich_datetime
 
 
 class AssetsApi:
@@ -73,11 +73,7 @@ class AssetsApi:
         cursor: str | None = None,
     ) -> dict:
         """List assets with optional filters (uses search/metadata endpoint)."""
-        body: dict[str, Any] = {"size": size}
-        if cursor:
-            body["cursor"] = cursor
-        else:
-            body["page"] = page
+        body: dict[str, Any] = {"size": size, "page": page}
         if is_favorite is not None:
             body["isFavorite"] = is_favorite
         if is_archived is not None:
@@ -89,7 +85,7 @@ class AssetsApi:
             body["trashedAfter"] = "1970-01-01T00:00:00.000Z"
         if asset_type:
             body["type"] = asset_type
-        return await self._request("POST", "/search/metadata", json=body)
+        return await self._request("POST", "/search/metadata", json=search_page_body(body, cursor))
 
     async def run_asset_job(self, asset_ids: list[str], name: str) -> None:
         """Queue a job for specific assets (e.g. regenerate-thumbnail)."""
