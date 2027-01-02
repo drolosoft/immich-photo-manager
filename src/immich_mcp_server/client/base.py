@@ -73,6 +73,38 @@ def archive_visibility(is_archived: bool) -> str:
     return "timeline"
 
 
+def search_page_body(body: dict[str, Any], cursor: str | None) -> dict[str, Any]:
+    """Keep page requests flat; translate filters for Immich 4 cursor requests."""
+    if not cursor:
+        return body
+
+    result = {"size": body["size"], "cursor": cursor}
+    if "query" in body:
+        result["query"] = body["query"]
+
+    filters = {}
+    for key in ("type", "isFavorite", "visibility", "city", "state", "country", "make", "model"):
+        if key in body:
+            filters[key] = {"eq": body[key]}
+    for key in ("personIds", "tagIds", "albumIds"):
+        if key in body:
+            filters[key] = {"all": body[key]}
+    if "ocr" in body:
+        filters["ocr"] = {"matches": body["ocr"]}
+    if "trashedAfter" in body:
+        filters["trashedAt"] = {"gte": body["trashedAfter"]}
+    taken_at = {}
+    if "takenAfter" in body:
+        taken_at["gte"] = body["takenAfter"]
+    if "takenBefore" in body:
+        taken_at["lte"] = body["takenBefore"]
+    if taken_at:
+        filters["takenAt"] = taken_at
+    if filters:
+        result["filter"] = filters
+    return result
+
+
 class ImmichClientBase:
     """Credentials, config override and the authenticated `_request` helper.
 

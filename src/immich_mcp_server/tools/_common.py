@@ -32,6 +32,25 @@ def _api_error(exc: httpx.HTTPStatusError) -> str:
     })
 
 
+def _format_asset_page(result: dict, page: int) -> str:
+    """Flatten an Immich search response without treating its page count as a total."""
+    block = result.get("assets", {})
+    items = block.get("items", [])
+    output = {"page": page, "assets": items}
+    if "total" in block:
+        output["total"] = block["total"]
+    else:
+        output["page_count"] = block.get("count", len(items))
+
+    next_cursor = block.get("nextCursor")
+    next_page = block.get("nextPage")
+    if next_cursor is not None:
+        output["next_cursor"] = next_cursor
+    if next_page is not None:
+        output["next_page"] = next_page
+    return json.dumps(output, default=str)
+
+
 # The first Immich where a rename holds. TagUpdateDto carries `name` from
 # 3.2.0, but 3.2 only renames the tag itself: the old name stays written in the
 # photos, and the next time Immich reads their metadata it puts the old tag

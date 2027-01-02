@@ -10,7 +10,7 @@ import httpx
 from mcp.server.mcpserver import Context
 
 from ..app import mcp, _client
-from ._common import READ_ONLY, _api_error
+from ._common import READ_ONLY, _api_error, _format_asset_page
 
 @mcp.tool(title="Search metadata", annotations=READ_ONLY)
 async def search_metadata(
@@ -30,6 +30,7 @@ async def search_metadata(
     album_ids: list[str] | None = None,
     page: int = 1,
     size: int = 50,
+    next_cursor: str = "",
 ) -> str:
     """Search assets by EXIF metadata fields. Use this when you know specific criteria
     like city, camera model, or date range. For natural language visual queries (e.g.
@@ -51,10 +52,15 @@ async def search_metadata(
         person_ids: Only assets showing ALL of these people (ids from list_people).
         tag_ids: Only assets carrying these tags (ids from list_tags).
         album_ids: Only assets inside these albums.
-        page: Page number, starting from 1 (default 1).
+        page: Page number, starting from 1 (default 1). Not sent when next_cursor is set.
         size: Results per page (1-200, default 50).
+        next_cursor: Token from the previous response. Reuse the same search filters.
+            Omit for page-number pagination on older Immich servers.
 
-    Returns: JSON with total match count, current page, and assets array with IDs, filenames, and dates.
+    Returns: JSON with the requested page number (not the cursor position) and
+    assets. Includes the match total if Immich provides it; otherwise page_count
+    counts only this page's assets. Pagination fields, when supplied by Immich,
+    are next_cursor (opaque cursor) and next_page (legacy page number).
     """
     # An id that is not a UUID (a person or tag name passed by mistake) makes
     # Immich answer 400; the status and its message say more than a bare failure.
@@ -75,14 +81,12 @@ async def search_metadata(
             album_ids=album_ids or None,
             page=page,
             size=min(size, 200),
+            cursor=next_cursor or None,
         )
     except httpx.HTTPStatusError as exc:
         return _api_error(exc)
 
-    # Flatten the response for easier consumption
-    assets = result.get("assets", {}).get("items", [])
-    total = result.get("assets", {}).get("total", 0)
-    return json.dumps({"total": total, "page": page, "assets": assets}, default=str)
+    return _format_asset_page(result, page)
 
 
 @mcp.tool(title="Search explore", annotations=READ_ONLY)
@@ -335,6 +339,7 @@ async def search_smart(
     album_ids: list[str] | None = None,
     page: int = 1,
     size: int = 50,
+    next_cursor: str = "",
 ) -> str:
     """AI-powered visual search using CLIP embeddings. Use this when describing what a
     photo looks like in natural language (e.g. 'sunset at the beach', 'dog playing fetch').
@@ -353,10 +358,16 @@ async def search_smart(
         person_ids: Only assets showing ALL of these people (ids from list_people).
         tag_ids: Only assets carrying these tags (ids from list_tags).
         album_ids: Only assets inside these albums.
-        page: Page number, starting from 1 (default 1).
+        page: Page number, starting from 1 (default 1). Not sent when next_cursor is set.
         size: Results per page (1-200, default 50).
+        next_cursor: Token from the previous response. Reuse the same search filters.
+            Omit for page-number pagination on older Immich servers.
 
-    Returns: JSON with total count, page, and assets ranked by visual similarity to the query.
+    Returns: JSON with the requested page number (not the cursor position) and
+    assets ranked by visual similarity. Includes the match total if Immich provides
+    it; otherwise page_count counts only this page's assets. Pagination fields,
+    when supplied by Immich, are next_cursor (opaque cursor) and next_page
+    (legacy page number).
     """
     try:
         result = await _client(ctx).search_smart(
@@ -372,6 +383,7 @@ async def search_smart(
             album_ids=album_ids or None,
             page=page,
             size=min(size, 200),
+            cursor=next_cursor or None,
         )
     except httpx.HTTPStatusError as exc:
         if exc.response.status_code == 500:
@@ -389,6 +401,4 @@ async def search_smart(
         # 400 on a person, tag or album id that is not a UUID.
         return _api_error(exc)
 
-    assets = result.get("assets", {}).get("items", [])
-    total = result.get("assets", {}).get("total", 0)
-    return json.dumps({"total": total, "page": page, "assets": assets}, default=str)
+    return _format_asset_page(result, page)
