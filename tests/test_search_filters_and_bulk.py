@@ -67,6 +67,52 @@ async def test_update_assets_metadata_puts_ids_and_given_fields_only(client):
 
 # ── Tools ────────────────────────────────────────────────────────────────────
 
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize(
+    ("tool", "endpoint", "kwargs"),
+    [
+        (server.search_metadata, "metadata", {}),
+        (server.search_smart, "smart", {"query": "beach"}),
+        (server.list_assets, "metadata", {}),
+    ],
+    ids=["metadata", "smart", "list"],
+)
+@pytest.mark.parametrize(
+    ("items", "fields", "expected"),
+    [
+        pytest.param(
+            [{"id": "a1"}],
+            {"count": 1, "nextCursor": "opaque-token", "nextPage": "3"},
+            {"page_count": 1, "next_cursor": "opaque-token", "next_page": "3"},
+            id="v4-with-both-pagination-fields",
+        ),
+        pytest.param(
+            [], {"count": 0, "nextCursor": None, "nextPage": None}, {"page_count": 0},
+            id="v4-empty",
+        ),
+        pytest.param(
+            [{"id": "a1"}], {"nextCursor": "opaque-token"},
+            {"page_count": 1, "next_cursor": "opaque-token"}, id="missing-count",
+        ),
+        pytest.param(
+            [{"id": "a1"}], {"total": 98, "count": 1, "nextPage": "3"},
+            {"total": 98, "next_page": "3"}, id="legacy-with-next-page",
+        ),
+        pytest.param([], {"total": 0, "count": 0}, {"total": 0}, id="legacy-explicit-zero"),
+    ],
+)
+async def test_asset_page_response(client, fake_ctx, tool, endpoint, kwargs, items, fields, expected):
+    route = respx.post(f"{BASE}/api/search/{endpoint}").mock(
+        return_value=Response(200, json={"assets": {"items": items, **fields}}),
+    )
+
+    result = json.loads(await tool(fake_ctx(client), page=2, **kwargs))
+
+    assert result == {"page": 2, "assets": items, **expected}
+    assert json.loads(route.calls.last.request.content)["page"] == 2
+
+
 class StubSearchClient:
     def __init__(self):
         self.metadata_kwargs = None

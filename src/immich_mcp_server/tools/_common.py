@@ -1,5 +1,5 @@
-"""Helpers shared by several tool modules: album contents across Immich versions,
-base64 thumbnail entries to MCP image blocks, the JSON shape of an Immich API error."""
+"""Shared tool helpers for paged search results, album contents, thumbnail image
+blocks, and Immich API errors."""
 
 import base64
 import json
@@ -30,6 +30,22 @@ def _api_error(exc: httpx.HTTPStatusError) -> str:
         "error": f"Immich API error: {exc.response.status_code}",
         "detail": exc.response.text[:200],
     })
+
+
+def _format_asset_page(result: dict, page: int) -> str:
+    """Flatten an Immich search response without treating its page count as a total."""
+    block = result.get("assets", {})
+    items = block.get("items", [])
+    output = {"page": page, "assets": items}
+    if "total" in block:
+        output["total"] = block["total"]
+    else:
+        output["page_count"] = block.get("count", len(items))
+
+    for source, target in (("nextCursor", "next_cursor"), ("nextPage", "next_page")):
+        if block.get(source) is not None:
+            output[target] = block[source]
+    return json.dumps(output, default=str)
 
 
 # The first Immich where a rename holds. TagUpdateDto carries `name` from
