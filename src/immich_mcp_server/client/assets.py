@@ -70,9 +70,14 @@ class AssetsApi:
         asset_type: str | None = None,
         page: int = 1,
         size: int = 100,
+        cursor: str | None = None,
     ) -> dict:
         """List assets with optional filters (uses search/metadata endpoint)."""
-        body: dict[str, Any] = {"page": page, "size": size}
+        body: dict[str, Any] = {"size": size}
+        if cursor:
+            body["cursor"] = cursor
+        else:
+            body["page"] = page
         if is_favorite is not None:
             body["isFavorite"] = is_favorite
         if is_archived is not None:

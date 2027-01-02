@@ -1,5 +1,5 @@
-"""Shared tool helpers for paged search results, album contents, thumbnail image
-blocks, and Immich API errors."""
+"""Helpers shared by several tool modules: album contents across Immich versions,
+base64 thumbnail entries to MCP image blocks, the JSON shape of an Immich API error."""
 
 import base64
 import json

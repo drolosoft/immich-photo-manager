@@ -29,9 +29,14 @@ class SearchApi:
         album_ids: list[str] | None = None,
         page: int = 1,
         size: int = 100,
+        cursor: str | None = None,
     ) -> dict:
         """Search assets by EXIF metadata (location, camera, dates)."""
-        body: dict[str, Any] = {"page": page, "size": size}
+        body: dict[str, Any] = {"size": size}
+        if cursor:
+            body["cursor"] = cursor
+        else:
+            body["page"] = page
         if city:
             body["city"] = city
         if state:
@@ -76,9 +81,14 @@ class SearchApi:
         album_ids: list[str] | None = None,
         page: int = 1,
         size: int = 100,
+        cursor: str | None = None,
     ) -> dict:
         """AI-powered semantic search using CLIP (e.g. 'sunset at the beach')."""
-        body: dict[str, Any] = {"query": query, "page": page, "size": size}
+        body: dict[str, Any] = {"query": query, "size": size}
+        if cursor:
+            body["cursor"] = cursor
+        else:
+            body["page"] = page
         if city:
             body["city"] = city
         if state:

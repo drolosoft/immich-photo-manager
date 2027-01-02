@@ -88,6 +88,9 @@ async def test_update_assets_metadata_puts_ids_and_given_fields_only(client):
             id="v4-with-both-pagination-fields",
         ),
         pytest.param(
+            [{"id": "a1"}], {"count": 2}, {"page_count": 2}, id="uses-server-count",
+        ),
+        pytest.param(
             [], {"count": 0, "nextCursor": None, "nextPage": None}, {"page_count": 0},
             id="v4-empty",
         ),
@@ -110,7 +113,45 @@ async def test_asset_page_response(client, fake_ctx, tool, endpoint, kwargs, ite
     result = json.loads(await tool(fake_ctx(client), page=2, **kwargs))
 
     assert result == {"page": 2, "assets": items, **expected}
-    assert json.loads(route.calls.last.request.content)["page"] == 2
+    body = json.loads(route.calls.last.request.content)
+    assert body["page"] == 2
+    assert "cursor" not in body
+
+
+@pytest.mark.asyncio
+@respx.mock
+@pytest.mark.parametrize(
+    ("tool", "endpoint", "kwargs", "filters"),
+    [
+        (server.search_metadata, "metadata", {"city": "Rome"}, {"city": "Rome"}),
+        (server.search_smart, "smart", {"query": "beach"}, {"query": "beach"}),
+        (server.list_assets, "metadata", {"is_favorite": True}, {"isFavorite": True}),
+    ],
+    ids=["metadata", "smart", "list"],
+)
+async def test_asset_page_follows_next_cursor(client, fake_ctx, tool, endpoint, kwargs, filters):
+    token = "opaque+token/with=padding"
+    route = respx.post(f"{BASE}/api/search/{endpoint}").mock(side_effect=[
+        Response(200, json={"assets": {"items": [{"id": "a1"}], "count": 1, "nextCursor": token}}),
+        Response(200, json={"assets": {"items": [{"id": "a2"}], "count": 1, "nextCursor": None}}),
+    ])
+    ctx = fake_ctx(client)
+
+    first = json.loads(await tool(ctx, size=1, **kwargs))
+    second = json.loads(await tool(ctx, size=1, page=2, next_cursor=first["next_cursor"], **kwargs))
+
+    assert json.loads(route.calls[0].request.content) == {"page": 1, "size": 1, **filters}
+    assert json.loads(route.calls[1].request.content) == {"cursor": token, "size": 1, **filters}
+    assert second == {"page": 2, "page_count": 1, "assets": [{"id": "a2"}]}
+
+
+@pytest.mark.asyncio
+async def test_asset_page_tools_publish_optional_next_cursor():
+    tools = {tool.name: tool for tool in await server.mcp.list_tools()}
+    for name in ("search_metadata", "search_smart", "list_assets"):
+        schema = tools[name].input_schema
+        assert schema["properties"]["next_cursor"]["type"] == "string", name
+        assert "next_cursor" not in schema.get("required", []), name
 
 
 class StubSearchClient:
